@@ -5,6 +5,7 @@ import { asset } from "@/lib/asset";
 import { FLAG_ISO } from "@/lib/countries";
 import { AsideHead } from "./Documents";
 import { IconSetting } from "./icons";
+import { externalLink } from "@/components/content/ConfiguratorCard";
 
 /** Флаг 17×12 (как в макете); страны без флага — серая плашка. */
 function Flag({ country }: { country: string }) {
@@ -66,7 +67,7 @@ export function ServicesCard({ product }: { product: Product }) {
       <ul className="mt-[20px] flex flex-col gap-[11px]">
         {links.map((c) => (
           <li key={c.url}>
-            <Link href={c.url} className="ml-px flex min-h-[55px] items-center rounded-[10px] bg-btn py-[8px] pl-[14px] pr-[14px] transition-colors hover:bg-btn-hover">
+            <Link href={c.url} {...externalLink(c.url)} className="ml-px flex min-h-[55px] items-center rounded-[10px] bg-btn py-[8px] pl-[14px] pr-[14px] transition-colors hover:bg-btn-hover">
               <IconSetting className="shrink-0" />
               <span className="ml-[12px] text-[14px] font-medium leading-[19px] text-g333">{c.name}</span>
             </Link>

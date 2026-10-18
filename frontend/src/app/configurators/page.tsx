@@ -7,7 +7,7 @@ import type { ConfiguratorItem } from "@/components/content/types";
 
 export const metadata: Metadata = {
   title: "Конфигураторы",
-  description: "Онлайн-конфигураторы ТЭК: автоматический расчёт элементов кабеленесущих систем и систем организации рабочих мест.",
+  description: "Онлайн-конфигураторы DKC: расчёт кабеленесущих систем, молниезащиты и заземления.",
 };
 
 export default async function ConfiguratorsPage() {

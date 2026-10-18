@@ -5,7 +5,7 @@ import { ArrowLeft, ExternalLink, Plus, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { adminApi } from "@/lib/admin-api";
 import type { AdminDocument, AdminProductDetail } from "@/lib/admin-types";
-import { PUBLIC_API_URL } from "@/lib/api";
+import { PUBLIC_API_URL, api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { COUNTRY_NAMES } from "@/lib/countries";
 import { toast } from "@/store/toast";
@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Card, CardTitle, EmptyState, btnCls, errorMessage, fieldCls, labelCls } from "@/components/account/shared";
+import type { ConfiguratorItem } from "@/components/content/types";
 import { ErrorLine, InfoRow, SearchField, Tag, useLoad } from "./shared";
 
 export const DOC_KIND_OPTIONS = [
@@ -41,7 +42,7 @@ export function CountryList({ id }: { id: string }) {
 }
 
 /**
- * Карточка товара в панели: страна производства, документы (из общей библиотеки или новые — файлом / ссылкой),
+ * Карточка товара в панели: страна производства, конфигуратор, документы (из общей библиотеки или новые — файлом / ссылкой),
  * комплектующие (по кодам, по группам) и торговое предложение (группа исполнений, оси, значения).
  * Цены, остатки и публикация — в списке «Товары».
  */
@@ -78,7 +79,7 @@ export function ProductEditView({ id }: { id: string }) {
   const set = (next: AdminProductDetail) => product.mutate(() => next);
   return (
     <div className="flex flex-col gap-[16px] lg:gap-[27px]">
-      <SummaryCard key={`${p.country_origin}`} product={p} onChange={set} />
+      <SummaryCard key={`${p.country_origin}:${p.configurator}`} product={p} onChange={set} />
       <DocumentsCard product={p} onChange={set} onReload={product.reload} />
       <AccessoriesCard key={JSON.stringify(p.accessories)} product={p} onChange={set} />
       <VariantCard key={JSON.stringify(p.variant)} product={p} onChange={set} />
@@ -93,19 +94,21 @@ export function ProductEditView({ id }: { id: string }) {
 
 function SummaryCard({ product: p, onChange }: { product: AdminProductDetail; onChange: (p: AdminProductDetail) => void }) {
   const [origin, setOrigin] = useState(p.country_origin ?? "");
-  const [busy, setBusy] = useState(false);
+  const [conf, setConf] = useState(p.configurator ?? "");
+  const [busy, setBusy] = useState<"origin" | "conf" | null>(null);
   const brandOrigin = p.brand_info?.country_origin;
-  const save = async (e: React.FormEvent) => {
+  const configurators = useLoad("configurators", () => api<ConfiguratorItem[]>("/content/configurators", { revalidate: false }));
+  const save = async (e: React.FormEvent, what: "origin" | "conf") => {
     e.preventDefault();
-    setBusy(true);
+    setBusy(what);
     try {
-      const next = await adminApi.updateProduct(p.id, { country_origin: origin.trim() || null });
+      const next = await adminApi.updateProduct(p.id, what === "origin" ? { country_origin: origin.trim() || null } : { configurator: conf || null });
       onChange({ ...p, ...(next as Partial<AdminProductDetail>) });
-      toast.success("Страна производства сохранена");
+      toast.success(what === "origin" ? "Страна производства сохранена" : "Конфигуратор сохранён");
     } catch (err) {
       toast.error(errorMessage(err, "Не удалось сохранить"));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
   return (
@@ -145,7 +148,7 @@ function SummaryCard({ product: p, onChange }: { product: AdminProductDetail; on
           )}
         </InfoRow>
       </dl>
-      <form onSubmit={save} className="mt-[20px] border-t border-line pt-[18px]">
+      <form onSubmit={(e) => save(e, "origin")} className="mt-[20px] border-t border-line pt-[18px]">
         <label htmlFor="pe-origin" className={labelCls}>
           Страна производства этого товара — если отличается от страны бренда (флаг в карточке товара)
         </label>
@@ -160,7 +163,24 @@ function SummaryCard({ product: p, onChange }: { product: AdminProductDetail; on
             className={cn(fieldCls, "w-full sm:w-[280px]")}
           />
           <CountryList id="pe-countries" />
-          <Button type="submit" className={btnCls} loading={busy} disabled={(p.country_origin ?? "") === origin.trim()}>
+          <Button type="submit" className={btnCls} loading={busy === "origin"} disabled={(p.country_origin ?? "") === origin.trim()}>
+            Сохранить
+          </Button>
+        </div>
+      </form>
+      <form onSubmit={(e) => save(e, "conf")} className="mt-[20px] border-t border-line pt-[18px]">
+        <label htmlFor="pe-configurator" className={labelCls}>
+          Конфигуратор — кнопка в блоке «Сервисы» карточки товара (тот же столбец «Конфигуратор» есть в импорте)
+        </label>
+        <div className="mt-[10px] flex flex-wrap gap-[10px]">
+          <Select
+            id="pe-configurator"
+            options={[{ value: "", label: "Нет" }, ...(configurators.data ?? []).map((c) => ({ value: c.slug, label: c.name })), ...(conf && !configurators.data ? [{ value: conf, label: conf }] : [])]}
+            value={conf}
+            onChange={(e) => setConf(e.target.value)}
+            className="w-full sm:w-[360px]"
+          />
+          <Button type="submit" className={btnCls} loading={busy === "conf"} disabled={(p.configurator ?? "") === conf}>
             Сохранить
           </Button>
         </div>

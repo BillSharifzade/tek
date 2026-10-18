@@ -207,6 +207,7 @@ enum Col {
     CountryOrigin,
     Documents,
     Accessories,
+    Configurator,
     VariantGroup,
     VariantAxis(String),
     Ignored,
@@ -274,6 +275,7 @@ fn column(header: &str, stores: &[StoreRef]) -> Result<Col, String> {
         "странапроизводства" | "странапроисхождения" | "странаизготовления" => Col::CountryOrigin,
         "документы" | "документация" => Col::Documents,
         "комплектующие" | "аксессуары" | "сопутствующиетовары" => Col::Accessories,
+        "конфигуратор" | "конфигураторы" => Col::Configurator,
         "предложение" | "торговоепредложение" | "группапредложений" | "группаисполнений" => Col::VariantGroup,
         c if c.starts_with("цена") && (c.contains("распрод") || c.contains("акци") || c.contains("скидк")) => Col::SalePrice,
         c if c.starts_with("цена") || c == "прайс" => Col::Price,
@@ -355,6 +357,8 @@ struct RowData {
     documents: Option<Vec<DocRef>>,
     /// группы комплектующих: (группа, коды); Some(пусто) — убрать все («-»)
     accessories: Option<AccessoryGroups>,
+    /// конфигуратор в «Сервисах» карточки товара: код или название; Clear — убрать («-»)
+    configurator: Option<Opt<String>>,
     variant_group: Option<Opt<String>>,
     /// (ось, значение); None — убрать значение («-»)
     variant_values: Vec<(String, Option<String>)>,
@@ -458,6 +462,7 @@ fn parse_row(cols: &[Col], cells: &[String]) -> Result<RowData, String> {
         country_origin: None,
         documents: None,
         accessories: None,
+        configurator: None,
         variant_group: None,
         variant_values: Vec::new(),
     };
@@ -501,6 +506,8 @@ fn parse_row(cols: &[Col], cells: &[String]) -> Result<RowData, String> {
             Col::Documents => d.documents = Some(parse_documents(v)?),
             Col::Accessories if matches!(v, "-" | "—") => d.accessories = Some(Vec::new()),
             Col::Accessories => d.accessories = Some(parse_accessories(v)?),
+            Col::Configurator if matches!(v, "-" | "—") => d.configurator = Some(Opt::Clear),
+            Col::Configurator => d.configurator = Some(Opt::Set(v.chars().take(200).collect())),
             Col::VariantGroup if matches!(v, "-" | "—") => d.variant_group = Some(Opt::Clear),
             Col::VariantGroup => {
                 let g = v.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -781,8 +788,23 @@ async fn apply_row(conn: &mut PgConnection, ctx: &mut Ctx, d: RowData, line: usi
             }
         }
     }
+    let configurator: Option<Option<i32>> = match &d.configurator {
+        Some(Opt::Set(v)) => {
+            let id: Option<i32> = sqlx::query_scalar("SELECT id FROM configurators WHERE slug = $1 OR lower(name) = lower($1) ORDER BY id LIMIT 1")
+                .bind(v)
+                .fetch_optional(&mut *conn)
+                .await?;
+            match id {
+                Some(id) => Some(Some(id)),
+                None => return Ok(Err(format!("Конфигуратор: нет конфигуратора «{v}» (код или название — как на странице «Конфигураторы»)"))),
+            }
+        }
+        Some(Opt::Clear) => Some(None),
+        None => None,
+    };
     let extra = d.brand_country.is_some()
         || d.country_origin.is_some()
+        || configurator.is_some()
         || d.documents.is_some()
         || d.accessories.is_some()
         || d.variant_group.is_some()
@@ -940,6 +962,9 @@ async fn apply_row(conn: &mut PgConnection, ctx: &mut Ctx, d: RowData, line: usi
     if let Some(c) = &d.country_origin {
         let value = if let Opt::Set(v) = c { Some(v.clone()) } else { None };
         sqlx::query("UPDATE products SET country_origin = $2 WHERE id = $1").bind(product_id).bind(value).execute(&mut *conn).await?;
+    }
+    if let Some(c) = configurator {
+        sqlx::query("UPDATE products SET configurator_id = $2 WHERE id = $1").bind(product_id).bind(c).execute(&mut *conn).await?;
     }
     if let Some(docs) = &d.documents {
         link_documents(conn, product_id, docs).await?;
@@ -1138,6 +1163,7 @@ struct Example {
 pub async fn template(pool: &PgPool) -> AppResult<Vec<u8>> {
     use rust_xlsxwriter::{Color, Format, FormatBorder, Workbook};
     let stores: Vec<(i32, String, String, String)> = sqlx::query_as("SELECT id, code, name, city FROM stores ORDER BY sort, id").fetch_all(pool).await?;
+    let configurators: Vec<(String, String)> = sqlx::query_as("SELECT slug, name FROM configurators ORDER BY id").fetch_all(pool).await?;
     let example = sqlx::query_as::<_, Example>(
         r#"SELECT p.id, p.code, p.name,
                   (SELECT string_agg(c2.name, ' / ' ORDER BY length(c2.path)) FROM categories c2 WHERE c.path = c2.path OR c.path LIKE c2.path || '/%') AS category_path,
@@ -1180,6 +1206,7 @@ pub async fn template(pool: &PgPool) -> AppResult<Vec<u8>> {
         "Документы",
         "Комплектующие",
         "Предложение",
+        "Конфигуратор",
     ]
         .iter()
         .map(|s| s.to_string())
@@ -1206,6 +1233,7 @@ pub async fn template(pool: &PgPool) -> AppResult<Vec<u8>> {
             String::new(),
             String::new(),
             String::new(),
+            String::new(),
         ],
         None => vec![
             "100001".into(),
@@ -1222,6 +1250,7 @@ pub async fn template(pool: &PgPool) -> AppResult<Vec<u8>> {
             "Россия".into(),
             "Россия".into(),
             "Сертификат соответствия | https://tec.tj/docs/vvg-cert.pdf".into(),
+            String::new(),
             String::new(),
             String::new(),
         ],
@@ -1288,6 +1317,10 @@ pub async fn template(pool: &PgPool) -> AppResult<Vec<u8>> {
         ("Документы".into(), "Документы товара через «;»: «Название | https://ссылка» или просто ссылка; документ, уже загруженный в панели, — «#номер». Заменяет все документы товара; «-» — убрать все.".into()),
         ("Комплектующие".into(), "Группы через «;», в группе — коды через запятую: «Крышки: 35001, 35002; Крепёж: 37001». Без «Группа:» — группа «Комплектующие». Коды могут быть ниже в этом же файле. Заменяет все комплектующие; «-» — убрать все.".into()),
         ("Предложение".into(), "Торговое предложение — общее название группы исполнений одного товара, например «Автоматический выключатель Easy9 C». «-» — вывести товар из группы.".into()),
+        ("Конфигуратор".into(), format!(
+            "Онлайн-конфигуратор в блоке «Сервисы» карточки товара — код или название: {}. Пусто — не менять; «-» — убрать.",
+            if configurators.is_empty() { "конфигураторов пока нет".to_string() } else { configurators.iter().map(|(slug, name)| format!("{slug} ({name})")).collect::<Vec<_>>().join(", ") }
+        )),
         ("Вар: <ось>".into(), "Значение товара по оси торгового предложения, например столбцы «Вар: Число полюсов» и «Вар: Номинальный ток, А». Оси группы — в порядке столбцов. Нужен столбец «Предложение» (или товар уже в группе); «-» — убрать значение.".into()),
         (String::new(), String::new()),
         ("Склады".into(), String::new()),

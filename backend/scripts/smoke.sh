@@ -209,6 +209,13 @@ echo "== R5: цены, кешбэк, бонусы, отзывы =="
 req GET '/catalog/products?category=kabelnye-lotki-dks&per_page=50' '' -H "$AUTHV" >/dev/null
 check "account discount = plain price"    True "$(jqv " is not None and any(i['price']['discount_pct']>0 for i in d['items']) and all(i['price']['list']==i['price']['price'] for i in d['items'] if not i['price']['sale'])")"
 check "cashback only where product has it" True "$(jqv " is not None and any(i['price']['cashback']>0 for i in d['items']) and all((i['price']['cashback']>0)==(i['price']['cashback_pct']>0) for i in d['items'])")"
+# ответ клиента 2026-10-18: кешбэк видят только зарегистрированные; персональная скидка на акционные товары не распространяется
+req GET '/catalog/products?category=kabelnye-lotki-dks&per_page=50' >/dev/null
+check "guest sees no cashback"            True "$(jqv " is not None and len(d['items']) > 0 and all(i['price']['cashback']==0 and i['price']['cashback_pct']==0 for i in d['items'])")"
+req GET '/catalog/products?category=kabelnye-lotki-dks&sale=1&per_page=50' >/dev/null
+GUEST_SALE=$(jqv " and {i['id']: i['price']['price'] for i in d['items'] if i['price']['sale']}")
+req GET '/catalog/products?category=kabelnye-lotki-dks&sale=1&per_page=50' '' -H "$AUTHV" >/dev/null
+check "no personal discount on promo"     True "$(jqv " is not None and len($GUEST_SALE) > 0 and all(i['price']['discount_pct']==0 and i['price']['price']==($GUEST_SALE)[i['id']] and i['price']['list'] > i['price']['price'] for i in d['items'] if i['price']['sale'])")"
 req GET '/catalog/products?category=silovye-kabeli&per_page=100&sort=price_asc' >/dev/null
 check "out-of-stock products last"        True "$(jqv " is not None and (lambda s: False in s and s==sorted(s, reverse=True))([i['in_stock'] for i in d['items']])")"
 # один отзыв на товар от аккаунта; «Ответить» / удаление ответа — сотрудник
@@ -239,8 +246,11 @@ check "bonus statement newest first"      True "$(req GET /account/bonus '' -H "
 check "cancel order with bonus"           200 "$(req POST "/account/orders/$BORDER/cancel" '' -H "$AUTHV")"
 check "bonuses refunded on cancel"        True "$(req GET /auth/me '' -H "$AUTHV" >/dev/null; jqv "['bonus_balance'] is not None and abs(d['bonus_balance'] - $B0) < 0.01")"
 # заказ целиком бонусами: к оплате 0 — «оплачен», но клиент может его отменить (бонусы вернутся)
-req GET '/catalog/products?q=101010' >/dev/null; SOCK=$(jqv "['items'][0]['id']")
-req POST /cart/items '{"product_id":"'"$SOCK"'","qty":1}' -H "$AUTHV" >/dev/null
+# недорогой товар без кратности — чтобы хватило бонусов демо-клиента на свежей базе
+req GET '/catalog/products?sort=price_asc&in_stock=1&per_page=100' '' -H "$AUTHV" >/dev/null
+SOCK=$(jqv "['items'] and min(d['items'], key=lambda i: i['price']['price'] * (i.get('pack_qty') or 1))['id']")
+SQTY=$(jqv "['items'] and next(i.get('pack_qty') or 1 for i in d['items'] if i['id']=='$SOCK')" | python3 -c "import sys; v=float(sys.stdin.read()); print(int(v) if v.is_integer() else v)")
+req POST /cart/items '{"product_id":"'"$SOCK"'","qty":'"$SQTY"'}' -H "$AUTHV" >/dev/null
 req GET /cart '' -H "$AUTHV" >/dev/null; CTOTAL=$(jqv "['total']")
 check "checkout fully paid with bonuses"  201 "$(req POST /checkout "${BBODY/BONUS/$CTOTAL}" -H "$AUTHV")"
 FORDER=$(jqv "['order']['number']")
@@ -308,6 +318,13 @@ check "DELETE /admin/reviews/{id}"        204 "$(req DELETE "/admin/reviews/$RID
 check "rating recomputed after delete"    True "$(req GET "/catalog/products/$SLUG" >/dev/null; jqv "['reviews_count']==$RC0")"
 check "DELETE /admin/reviews/{id} again"  404 "$(req DELETE "/admin/reviews/$RID2" '' -H "$MANAGER")"
 check "DELETE /admin/questions/{id}"      204 "$(req DELETE "/admin/questions/$QID2" '' -H "$MANAGER")"
+# отвечают на отзывы и вопросы и менеджеры, и администраторы
+req POST "/catalog/products/$SLUG/reviews" '{"rating":5,"text":"smoke manager reply"}' -H "$AUTHV" >/dev/null; RID3=$(jqv "['id']")
+check "manager replies to review"         True "$(req POST "/admin/reviews/$RID3/reply" '{"text":"Ответ менеджера"}' -H "$MANAGER" >/dev/null; jqv "['reply']['text']=='Ответ менеджера'")"
+req DELETE "/catalog/products/$SLUG/reviews/$RID3" '' -H "$AUTHV" >/dev/null
+req POST "/catalog/products/$SLUG/questions" '{"text":"smoke manager answer?"}' -H "$AUTHV" >/dev/null; QID3=$(jqv "['id']")
+check "manager answers question"          200 "$(req POST "/admin/questions/$QID3/answer" '{"text":"Да"}' -H "$MANAGER")"
+req DELETE "/catalog/products/$SLUG/questions/$QID3" '' -H "$AUTHV" >/dev/null
 # промокоды
 CPN="SMOKE$RND"
 check "POST /admin/coupons"               201 "$(req POST /admin/coupons '{"code":"'"$CPN"'","kind":"percent","value":15,"min_total":100,"expires_at":"2030-12-31","usage_limit":5}' -H "$MANAGER")"
@@ -365,6 +382,12 @@ check "GET /admin/products/{id} extras"     True "$(req GET "/admin/products/$PI
 check "PUT product country_origin"          True "$(req PUT "/admin/products/$PID" '{"country_origin":"Китай"}' -H "$MANAGER" >/dev/null; jqv "['country_origin']=='Китай'")"
 check "storefront shows product origin"     True "$(req GET "/catalog/products/$SLUG" >/dev/null; jqv "['brand']['country_origin']=='Китай'")"
 req PUT "/admin/products/$PID" '{"country_origin":null}' -H "$MANAGER" >/dev/null
+# конфигуратор в «Сервисах» карточки товара — онлайн-конфигураторы DKC (внешние ссылки)
+check "configurators are DKC links"         True "$(req GET /content/configurators >/dev/null; jqv " is not None and sorted(c['slug'] for c in d)==['fix-combitech','molniezashchita'] and all(c['url'].startswith('https://www.dkc.ru/') for c in d)")"
+check "PUT product configurator"            True "$(req PUT "/admin/products/$PID" '{"configurator":"molniezashchita"}' -H "$MANAGER" >/dev/null; jqv "['configurator']=='molniezashchita'")"
+check "storefront shows configurator"       True "$(req GET "/catalog/products/$SLUG" >/dev/null; jqv "['configurator']['url']=='https://www.dkc.ru/ru/support/configurators/jupiter/'")"
+check "unknown configurator -> 422"         422 "$(req PUT "/admin/products/$PID" '{"configurator":"nope"}' -H "$MANAGER")"
+req PUT "/admin/products/$PID" '{"configurator":"fix-combitech"}' -H "$MANAGER" >/dev/null
 check "POST /admin/documents (file)"        201 "$(form /admin/documents "$MANAGER" -F "file=@$DOCF;type=application/pdf" -F "title=Паспорт smoke" -F "product_id=$PID")"
 DOCID=$(jqv "['id']")
 check "document kind guessed, file stored"  True "$(jqv "['kind']=='passport' and d['has_file'] and d['products']==1")"
@@ -374,6 +397,17 @@ UDOC=$(jqv "['id']")
 check "download redirects to url"           307 "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/documents/$UDOC/download")"
 check "duplicate document url -> 409"       409 "$(form /admin/documents "$MANAGER" -F "url=https://example.com/smoke-$RND.pdf")"
 check "POST /admin/documents svg -> 422"    422 "$(form /admin/documents "$MANAGER" -F "file=@$DOCF;filename=logo.svg")"
+# массовая загрузка: код товара в имени файла → привязка по кодам; тот же файл повторно — без копии
+req GET '/catalog/products?category=silovye-kabeli&per_page=2' >/dev/null; KCODE1=$(jqv "['items'][0]['code']"); KCODE2=$(jqv "['items'][1]['code']")
+BULKF=$(dirname "$DOCF")/smoke-bulk-$RND.pdf; printf '%%PDF-1.4\nsmoke bulk %s\n%%%%EOF\n' "$RND" > "$BULKF"
+check "POST /admin/documents codes"         201 "$(form /admin/documents "$MANAGER" -F "file=@$BULKF;type=application/pdf" -F "title=Сертификат bulk" -F "codes=$PCODE, $KCODE1")"
+BDOC=$(jqv "['id']")
+check "bulk doc attached by codes"          True "$(jqv "['products']==2 and d['kind']=='certificate' and not d.get('reused')")"
+check "same file again -> reused"           200 "$(form /admin/documents "$MANAGER" -F "file=@$BULKF;type=application/pdf" -F "codes=$PCODE")"
+check "reused doc, no copy"                 True "$(jqv "['id']==$BDOC and d['reused'] and d['products']==2")"
+check "unknown code -> 422, listed"         True "$(form /admin/documents "$MANAGER" -F "file=@$DOCF;filename=x-$RND.pdf" -F "codes=$PCODE,NOPE-$RND" >/dev/null; jqv "['error']['code']=='unknown_codes' and d['error']['details']['codes']==['NOPE-$RND']")"
+check "PUT document attach_codes"           True "$(req PUT "/admin/documents/$BDOC" '{"attach_codes":"'"$PCODE"'\n'"$KCODE2"'"}' -H "$MANAGER" >/dev/null; jqv "['products']==3")"
+req DELETE "/admin/documents/$BDOC" '' -H "$MANAGER" >/dev/null
 check "PUT /admin/documents/{id}"           200 "$(req PUT "/admin/documents/$UDOC" '{"title":"Сертификат smoke 2","kind":"certificate"}' -H "$MANAGER")"
 check "GET /admin/documents?q="             True "$(req GET '/admin/documents?q=smoke' '' -H "$MANAGER" >/dev/null; jqv "['total'] >= 2")"
 check "PUT /admin/products/{id}/documents"  True "$(req PUT "/admin/products/$PID/documents" '{"document_ids":['"$DOCID"','"$UDOC"']}' -H "$MANAGER" >/dev/null; jqv " is not None and len(d['documents'])==2")"
@@ -395,11 +429,15 @@ check "GET uploaded file"                   200 "$(curl -s -o /dev/null -w '%{ht
 check "POST /admin/files pdf as image -> 422" 422 "$(form /admin/files "$MANAGER" -F "kind=image" -F "file=@$DOCF")"
 check "POST /admin/files as client -> 403"  403 "$(form /admin/files "$AUTHV" -F "file=@$IMG")"
 # импорт: страна производства, документы по ссылке и номеру, комплектующие (код ниже в файле), торговое предложение
-printf 'Код;Страна производства;Документы;Комплектующие;Предложение;Вар: Длина, м\nSMOKE-IMPORT-1;Турция;"Каталог | https://example.com/smoke-cat-%s.pdf; #%s";Крепёж: %s;Smoke group %s;6\n' "$RND" "$DOCID" "$ACODE" "$RND" > "$CSV"
+printf 'Код;Страна производства;Документы;Комплектующие;Предложение;Вар: Длина, м;Конфигуратор\nSMOKE-IMPORT-1;Турция;"Каталог | https://example.com/smoke-cat-%s.pdf; #%s";Крепёж: %s;Smoke group %s;6;Конфигуратор молниезащиты и заземления\n' "$RND" "$DOCID" "$ACODE" "$RND" > "$CSV"
 check "import with new columns"             True "$(upload '' "$ADMIN" "$CSV" >/dev/null; jqv "['updated']==1 and d['errors']==[]")"
-check "import applied extras"               True "$(req GET "/admin/products/$IPID" '' -H "$ADMIN" >/dev/null; jqv " is not None and d['country_origin']=='Турция' and len(d['documents'])==2 and d['accessories'][0]['group']=='Крепёж' and d['variant']['values']=={'Длина, м':'6'}")"
+check "import applied extras"               True "$(req GET "/admin/products/$IPID" '' -H "$ADMIN" >/dev/null; jqv " is not None and d['country_origin']=='Турция' and d['configurator']=='molniezashchita' and len(d['documents'])==2 and d['accessories'][0]['group']=='Крепёж' and d['variant']['values']=={'Длина, м':'6'}")"
 printf 'Код;Комплектующие;Вар: Длина, м\nSMOKE-IMPORT-1;NOPE-%s;-\n' "$RND" > "$CSV"
 check "import unknown accessory reported"   True "$(upload '' "$ADMIN" "$CSV" >/dev/null; jqv " is not None and any('NOPE' in e['message'] for e in d['errors'])")"
+printf 'Код;Конфигуратор\nSMOKE-IMPORT-1;nope-%s\n' "$RND" > "$CSV"
+check "import unknown configurator -> error" True "$(upload '' "$ADMIN" "$CSV" >/dev/null; jqv " is not None and any('Конфигуратор' in e['message'] for e in d['errors'])")"
+printf 'Код;Конфигуратор\nSMOKE-IMPORT-1;-\n' > "$CSV"
+check "import clears configurator"          True "$(upload '' "$ADMIN" "$CSV" >/dev/null; req GET "/admin/products/$IPID" '' -H "$ADMIN" >/dev/null; jqv "['configurator'] is None")"
 check "variant: leave group"                True "$(req PUT "/admin/products/$IPID/variant" '{"group":null,"values":[]}' -H "$MANAGER" >/dev/null; jqv "['variant'] is None")"
 req PUT "/admin/products/$PID/accessories" '{"items":[]}' -H "$MANAGER" >/dev/null
 req PUT "/admin/products/$PID/documents" '{"document_ids":[]}' -H "$MANAGER" >/dev/null

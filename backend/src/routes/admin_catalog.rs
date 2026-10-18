@@ -244,6 +244,7 @@ async fn admin_product(state: &AppState, id: Uuid) -> AppResult<Value> {
     let mut row = product_rows(state, std::slice::from_ref(&p)).await?.remove(0);
     let pool = &state.pool;
     let country_origin: Option<String> = sqlx::query_scalar("SELECT country_origin FROM products WHERE id = $1").bind(id).fetch_one(pool).await?;
+    let configurator: Option<String> = sqlx::query_scalar("SELECT slug FROM configurators WHERE id = $1").bind(p.configurator_id).fetch_optional(pool).await?;
     let brand: Option<Value> = sqlx::query_scalar(
         "SELECT to_jsonb(t) FROM (SELECT b.id, b.slug, b.name, b.country_brand, b.country_origin FROM brands b WHERE b.id = $1) t",
     )
@@ -279,6 +280,7 @@ async fn admin_product(state: &AppState, id: Uuid) -> AppResult<Value> {
         None => Value::Null,
     };
     row["country_origin"] = json!(country_origin);
+    row["configurator"] = json!(configurator);
     row["brand_info"] = json!(brand);
     row["documents"] = json!(documents);
     row["accessories"] = json!(accessories);
@@ -352,6 +354,9 @@ struct ProductPatch {
     /// страна производства товара; null — как у бренда
     #[serde(default, deserialize_with = "double_option")]
     country_origin: Option<Option<String>>,
+    /// конфигуратор в «Сервисах» карточки товара (slug); null — убрать
+    #[serde(default, deserialize_with = "double_option")]
+    configurator: Option<Option<String>>,
 }
 
 /// Название страны: без лишних пробелов, не длиннее 60 символов; пусто — не задана.
@@ -363,7 +368,8 @@ fn country(v: Option<String>) -> AppResult<Option<String>> {
     Ok(v)
 }
 
-/// Быстрая правка товара: прайс, цена распродажи (ниже прайса), кешбэк, в продаже / снят, бейджи «Хит» и «Новинка».
+/// Быстрая правка товара: прайс, цена распродажи (ниже прайса), кешбэк, в продаже / снят, бейджи «Хит» и «Новинка»,
+/// страна производства, конфигуратор.
 async fn update_product(State(state): State<AppState>, Manager(_m): Manager, Path(id): Path<Uuid>, Json(b): Json<ProductPatch>) -> AppResult<Json<Value>> {
     let mut tx = state.pool.begin().await?;
     let (list, sale, active): (Decimal, Option<Decimal>, bool) = sqlx::query_as("SELECT list_price, sale_price, is_active FROM products WHERE id = $1 FOR UPDATE")
@@ -400,6 +406,19 @@ async fn update_product(State(state): State<AppState>, Manager(_m): Manager, Pat
     .await?;
     if let Some(c) = b.country_origin {
         sqlx::query("UPDATE products SET country_origin = $2 WHERE id = $1").bind(id).bind(country(c)?).execute(&mut *tx).await?;
+    }
+    if let Some(c) = b.configurator {
+        let conf: Option<i32> = match c.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(slug) => Some(
+                sqlx::query_scalar("SELECT id FROM configurators WHERE slug = $1")
+                    .bind(slug)
+                    .fetch_optional(&mut *tx)
+                    .await?
+                    .ok_or_else(|| AppError::unprocessable("invalid_configurator", "Нет такого конфигуратора"))?,
+            ),
+            None => None,
+        };
+        sqlx::query("UPDATE products SET configurator_id = $2 WHERE id = $1").bind(id).bind(conf).execute(&mut *tx).await?;
     }
     if b.is_active.is_some_and(|a| a != active) {
         recount_categories(&mut tx).await?;
@@ -682,8 +701,45 @@ fn doc_url(raw: Option<&str>) -> AppResult<Option<String>> {
     }
 }
 
+/// Товары по кодам (через запятую, «;», «+», пробел или с новой строки). Незнакомый код — 422 со списком таких кодов.
+async fn products_by_codes(conn: &mut sqlx::PgConnection, raw: Option<&str>) -> AppResult<Vec<Uuid>> {
+    let mut codes: Vec<&str> = Vec::new();
+    for c in raw.unwrap_or("").split(|c: char| matches!(c, ',' | ';' | '+') || c.is_whitespace()).filter(|c| !c.is_empty()) {
+        if !codes.contains(&c) {
+            codes.push(c);
+        }
+    }
+    if codes.is_empty() {
+        return Ok(Vec::new());
+    }
+    if codes.len() > 2000 {
+        return Err(AppError::unprocessable("invalid_document", "За раз — не больше 2000 кодов товаров"));
+    }
+    let rows: Vec<(String, Uuid)> = sqlx::query_as("SELECT code, id FROM products WHERE code = ANY($1)").bind(&codes).fetch_all(conn).await?;
+    let unknown: Vec<&str> = codes.iter().copied().filter(|c| !rows.iter().any(|(code, _)| code == c)).collect();
+    if !unknown.is_empty() {
+        let shown = unknown.iter().take(10).copied().collect::<Vec<_>>().join(", ");
+        let more = if unknown.len() > 10 { format!(" и ещё {}", unknown.len() - 10) } else { String::new() };
+        return Err(AppError::unprocessable("unknown_codes", format!("Нет товаров с кодом: {shown}{more}")).with_details(json!({ "codes": unknown })));
+    }
+    Ok(rows.into_iter().map(|(_, id)| id).collect())
+}
+
+async fn attach_document(conn: &mut sqlx::PgConnection, document_id: i32, products: &[Uuid]) -> AppResult<()> {
+    if !products.is_empty() {
+        sqlx::query("INSERT INTO product_documents (product_id, document_id) SELECT unnest($1::uuid[]), $2 ON CONFLICT DO NOTHING")
+            .bind(products)
+            .bind(document_id)
+            .execute(conn)
+            .await?;
+    }
+    Ok(())
+}
+
 /// Новый документ: файл (поле `file`, до 20 МБ) или ссылка (`url`); `title`, `kind` (иначе — по названию),
-/// `product_id` — сразу привязать к товару.
+/// `product_id` — сразу привязать к товару, `codes` — к товарам с этими кодами (массовая загрузка: код — в начале имени файла).
+/// Тот же файл (имя и содержимое) уже есть в библиотеке — новый не создаётся: существующий привязывается к товарам,
+/// ответ 200 с `reused: true` (повторная загрузка папки не плодит копий).
 async fn create_document(State(state): State<AppState>, Manager(_m): Manager, multipart: Multipart) -> AppResult<(StatusCode, Json<Value>)> {
     let up = Upload::read(multipart).await?;
     let url = doc_url(up.field("url"))?;
@@ -691,6 +747,12 @@ async fn create_document(State(state): State<AppState>, Manager(_m): Manager, mu
         Some(v) => Some(Uuid::parse_str(v).map_err(|_| AppError::unprocessable("invalid_document", "Неверный product_id"))?),
         None => None,
     };
+    let mut tx = state.pool.begin().await?;
+    let mut products = products_by_codes(&mut tx, up.field("codes")).await?;
+    if let Some(pid) = product_id {
+        product_exists(&mut tx, pid).await?;
+        products.push(pid);
+    }
     let (file_name, file) = match (&up.file, &url) {
         (Some((name, bytes)), _) => (name.clone(), Some((files::content_type_for(name)?, bytes))),
         (None, Some(u)) => (files::clean_name(u.split(['?', '#']).next().unwrap_or(u).rsplit('/').next().unwrap_or("document")), None),
@@ -698,7 +760,24 @@ async fn create_document(State(state): State<AppState>, Manager(_m): Manager, mu
     };
     let title = doc_title(up.field("title"))?.unwrap_or_else(|| file_name.rsplit_once('.').map(|(n, _)| n.to_string()).unwrap_or_else(|| file_name.clone()));
     let kind = doc_kind(up.field("kind"), &title)?;
-    let mut tx = state.pool.begin().await?;
+    if let Some((_, bytes)) = &file {
+        let same: Option<i32> = sqlx::query_scalar(
+            "SELECT d.id FROM documents d JOIN files f ON f.id = d.file_id WHERE f.size_bytes = $1 AND f.name = $2 AND f.data = $3 ORDER BY d.id LIMIT 1",
+        )
+        .bind(bytes.len() as i32)
+        .bind(&file_name)
+        .bind(bytes.as_ref())
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(id) = same {
+            attach_document(&mut tx, id, &products).await?;
+            let mut doc = document_json(&mut tx, id).await?;
+            doc["reused"] = json!(true);
+            tx.commit().await?;
+            state.invalidate_public();
+            return Ok((StatusCode::OK, Json(doc)));
+        }
+    }
     if let Some(u) = &url {
         let dup: Option<i32> = sqlx::query_scalar("SELECT id FROM documents WHERE url = $1").bind(u).fetch_optional(&mut *tx).await?;
         if let Some(d) = dup {
@@ -719,10 +798,7 @@ async fn create_document(State(state): State<AppState>, Manager(_m): Manager, mu
         .bind(&url)
         .fetch_one(&mut *tx)
         .await?;
-    if let Some(pid) = product_id {
-        product_exists(&mut tx, pid).await?;
-        sqlx::query("INSERT INTO product_documents (product_id, document_id) VALUES ($1, $2) ON CONFLICT DO NOTHING").bind(pid).bind(id).execute(&mut *tx).await?;
-    }
+    attach_document(&mut tx, id, &products).await?;
     let doc = document_json(&mut tx, id).await?;
     tx.commit().await?;
     state.invalidate_public();
@@ -735,6 +811,8 @@ struct DocumentPatch {
     kind: Option<String>,
     /// внешняя ссылка; у документа-файла не меняется
     url: Option<String>,
+    /// привязать ещё к товарам с этими кодами (уже привязанные остаются)
+    attach_codes: Option<String>,
 }
 
 async fn update_document(State(state): State<AppState>, Manager(_m): Manager, Path(id): Path<i32>, Json(b): Json<DocumentPatch>) -> AppResult<Json<Value>> {
@@ -756,6 +834,7 @@ async fn update_document(State(state): State<AppState>, Manager(_m): Manager, Pa
             return Err(AppError::conflict("duplicate_document", format!("Документ с такой ссылкой уже есть — #{d}")));
         }
     }
+    let products = products_by_codes(&mut tx, b.attach_codes.as_deref()).await?;
     sqlx::query("UPDATE documents SET title = $2, kind = COALESCE($3, kind), url = COALESCE($4, url) WHERE id = $1")
         .bind(id)
         .bind(&title)
@@ -763,6 +842,7 @@ async fn update_document(State(state): State<AppState>, Manager(_m): Manager, Pa
         .bind(url)
         .execute(&mut *tx)
         .await?;
+    attach_document(&mut tx, id, &products).await?;
     let doc = document_json(&mut tx, id).await?;
     tx.commit().await?;
     state.invalidate_public();

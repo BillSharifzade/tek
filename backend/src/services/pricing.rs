@@ -21,11 +21,12 @@ pub struct PriceRule {
 }
 
 /// Personal pricing context: персональная скидка аккаунта (по умолчанию и по правилам). Anonymous → list prices.
-/// Кешбэк от аккаунта не зависит — он задаётся товару (доработки R5).
+/// Кешбэк задаётся товару (доработки R5), но видят и получают его только зарегистрированные аккаунты — у гостя он 0.
 #[derive(Debug, Clone, Default)]
 pub struct PriceCtx {
     pub discount_pct: Decimal,
     pub rules: Vec<PriceRule>,
+    pub member: bool,
 }
 
 impl PriceCtx {
@@ -42,7 +43,7 @@ impl PriceCtx {
         .bind(user.id)
         .fetch_all(pool)
         .await?;
-        Ok(Self { discount_pct: user.discount_pct, rules })
+        Ok(Self { discount_pct: user.discount_pct, rules, member: true })
     }
 
     pub async fn for_optional(pool: &PgPool, user: Option<&UserRow>) -> AppResult<Self> {
@@ -75,14 +76,15 @@ impl PriceCtx {
         self.discount_pct
     }
 
-    /// Цена для покупателя. Персональная скидка — это и есть его обычная цена: `list` — цена со скидкой аккаунта
-    /// без акции, `price` — к оплате; зачёркнутая цена и выгода остаются только у акционных товаров (`sale`).
-    /// Кешбэк — `cashback_pct` товара от цены к оплате.
+    /// Цена для покупателя. Персональная скидка — это и есть его обычная цена: `list` — цена со скидкой аккаунта,
+    /// `price` — к оплате; зачёркнутая цена и выгода остаются только у акционных товаров (`sale`).
+    /// На акционные товары персональная скидка не распространяется: всем — акционная цена, зачёркнута прайсовая.
+    /// Кешбэк — `cashback_pct` товара от цены к оплате (гостю — 0).
     pub fn price_for(&self, product_id: Uuid, brand_id: Option<i32>, category_path: &str, list: Decimal, sale: Option<Decimal>, cashback_pct: Decimal) -> Price {
-        let discount_pct = self.resolve(product_id, brand_id, category_path);
-        let k = dec!(1) - discount_pct / dec!(100);
-        let regular = round2(list * k);
-        let price = sale.map(|s| round2(s * k)).unwrap_or(regular);
+        let discount_pct = if sale.is_some() { Decimal::ZERO } else { self.resolve(product_id, brand_id, category_path) };
+        let regular = round2(list * (dec!(1) - discount_pct / dec!(100)));
+        let price = sale.map(round2).unwrap_or(regular);
+        let cashback_pct = if self.member { cashback_pct } else { Decimal::ZERO };
         let cashback = round2(price * cashback_pct / dec!(100));
         Price {
             list: regular,
@@ -97,5 +99,33 @@ impl PriceCtx {
 
     pub fn price(&self, p: &ProductRow) -> Price {
         self.price_for(p.id, p.brand_id, &p.category_path, p.list_price, p.sale_price, p.cashback_pct)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn member(discount: Decimal) -> PriceCtx {
+        PriceCtx { discount_pct: discount, rules: vec![], member: true }
+    }
+
+    #[test]
+    fn account_discount_is_the_plain_price() {
+        let p = member(dec!(10)).price_for(Uuid::nil(), None, "a", dec!(1000), None, dec!(5));
+        assert_eq!((p.list, p.price, p.discount_pct, p.savings, p.sale), (dec!(900), dec!(900), dec!(10), dec!(0), false));
+        assert_eq!(p.cashback, dec!(45));
+    }
+
+    #[test]
+    fn personal_discount_does_not_apply_to_promo() {
+        let p = member(dec!(10)).price_for(Uuid::nil(), None, "a", dec!(1000), Some(dec!(850)), Decimal::ZERO);
+        assert_eq!((p.list, p.price, p.discount_pct, p.savings, p.sale), (dec!(1000), dec!(850), dec!(0), dec!(150), true));
+    }
+
+    #[test]
+    fn guests_get_no_cashback() {
+        let p = PriceCtx::anonymous().price_for(Uuid::nil(), None, "a", dec!(1000), None, dec!(5));
+        assert_eq!((p.list, p.price, p.cashback, p.cashback_pct), (dec!(1000), dec!(1000), dec!(0), dec!(0)));
     }
 }

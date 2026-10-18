@@ -350,19 +350,20 @@ async fn insert_category(tx: &mut Tx<'_>, parent: Option<(i32, &str)>, slug: &st
     Ok(id)
 }
 
-/// Конфигураторы (страница «Конфигураторы», ссылка из карточки товара): (лотки, кабель-каналы).
+/// Конфигураторы (страница «Конфигураторы», ссылка из карточки товара) — онлайн-конфигураторы DKC по ссылкам клиента:
+/// (лотки — Fix Combitech, молниезащита и заземление — Jupiter).
 async fn insert_configurators(tx: &mut Tx<'_>) -> anyhow::Result<(i32, i32)> {
     let conf_trays: i32 = sqlx::query_scalar(
-        "INSERT INTO configurators (slug, name, description, url, image_url) VALUES ('fix-combitech', 'Конфигуратор подбора кабельных лотков', 'Fix Combitech — программа позволяет автоматически рассчитать количество требуемых элементов кабеленесущих систем и систем организации рабочих мест.', '/configurators/fix-combitech', '/configurators/fix-combitech.svg') RETURNING id",
+        "INSERT INTO configurators (slug, name, description, url, image_url) VALUES ('fix-combitech', 'Конфигуратор подбора кабельных лотков', 'Fix Combitech — программа позволяет автоматически рассчитать количество требуемых элементов кабеленесущих систем и систем организации рабочих мест.', 'https://www.dkc.ru/ru/support/software/fix/cabletray/', '/configurators/fix-combitech.svg') RETURNING id",
     )
     .fetch_one(&mut **tx)
     .await?;
-    let conf_channels: i32 = sqlx::query_scalar(
-        "INSERT INTO configurators (slug, name, description, url, image_url) VALUES ('kabel-kanaly', 'Конфигуратор кабель-каналов', 'Подбор кабель-каналов, аксессуаров и комплектующих для организации рабочих мест.', '/configurators/kabel-kanaly', '/configurators/kabel-kanaly.svg') RETURNING id",
+    let conf_lightning: i32 = sqlx::query_scalar(
+        "INSERT INTO configurators (slug, name, description, url, image_url) VALUES ('molniezashchita', 'Конфигуратор молниезащиты и заземления', 'Jupiter — подбор молниезащиты и заземления для частного дома: по размерам кровли и фасада, типу грунта и региону рассчитывает комплектующие и формирует спецификацию.', 'https://www.dkc.ru/ru/support/configurators/jupiter/', '/configurators/molniezashchita.svg') RETURNING id",
     )
     .fetch_one(&mut **tx)
     .await?;
-    Ok((conf_trays, conf_channels))
+    Ok((conf_trays, conf_lightning))
 }
 
 /// Преимущества на главной (макет 06.10).
@@ -543,7 +544,7 @@ pub async fn run(pool: &PgPool, mode: SeedMode) -> anyhow::Result<bool> {
         .await?;
 
     // ---------- configurators ----------
-    let (conf_trays, conf_channels) = insert_configurators(&mut tx).await?;
+    let (conf_trays, conf_lightning) = insert_configurators(&mut tx).await?;
 
     // ---------- documents ----------
     let mut docs: HashMap<&str, i32> = HashMap::new();
@@ -733,7 +734,6 @@ pub async fn run(pool: &PgPool, mode: SeedMode) -> anyhow::Result<bool> {
             let series = match brand { "legrand" => "DLP", "dks" => "TA-GN", _ => "Элекор" };
             let mut p = P::basic(format!("Кабель-канал {w}х{h} {series} 2 м"), brand, "kabel-kanaly-i-aksessuary", "шт", ctx.rng.money(15, 480));
             p.attrs = vec![("Тип".into(), "Кабель-канал".into()), ("Ширина, мм".into(), w.to_string()), ("Высота, мм".into(), h.to_string()), ("Длина".into(), "2 м".into()), ("Цвет".into(), "Белый".into())];
-            p.configurator = Some(conf_channels);
             let id = insert_product(&mut tx, &mut ctx, p).await?;
             all.push((id, "kabel-kanaly-i-aksessuary"));
         }
@@ -790,6 +790,7 @@ pub async fn run(pool: &PgPool, mode: SeedMode) -> anyhow::Result<bool> {
             if ctx.rng.chance(30) { continue; }
             let mut p = P::basic(format!("{kind} {l} м ДКС"), "dks", "molniepriemniki", "шт", ctx.rng.money(250, 4800));
             p.attrs = vec![("Тип".into(), kind.into()), ("Длина".into(), format!("{l} м")), ("Материал".into(), "Сталь оцинкованная".into())];
+            p.configurator = Some(conf_lightning);
             let id = insert_product(&mut tx, &mut ctx, p).await?;
             all.push((id, "molniepriemniki"));
         }
@@ -799,6 +800,9 @@ pub async fn run(pool: &PgPool, mode: SeedMode) -> anyhow::Result<bool> {
             if ctx.rng.chance(30) { continue; }
             let mut p = P::basic(format!("Комплект заземления {n} м (омедненный) {}", if brand == "dks" { "ДКС" } else { "IEK" }), brand, "komplekty-zazemleniya", "шт", ctx.rng.money(900, 9500));
             p.attrs = vec![("Тип".into(), "Комплект заземления".into()), ("Общая длина".into(), format!("{n} м")), ("Покрытие".into(), "Омеднение".into())];
+            if brand == "dks" {
+                p.configurator = Some(conf_lightning);
+            }
             let id = insert_product(&mut tx, &mut ctx, p).await?;
             all.push((id, "komplekty-zazemleniya"));
         }

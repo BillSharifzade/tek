@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { DataTable, type Column } from "@/components/account/DataTable";
 import { Card, CardTitle, btnCls, errorMessage, fieldCls } from "@/components/account/shared";
 import { DOC_KIND_OPTIONS, NewDocumentForm, docHref, docKindLabel } from "./ProductEditView";
+import { BulkDocumentsUpload } from "./BulkDocumentsUpload";
 import { ConfirmModal, ErrorLine, SearchField, Spinner, useLoad } from "./shared";
 import { useQueryState, useSearchText } from "./useQueryState";
 
@@ -26,7 +27,10 @@ function sizeLabel(d: AdminDocument): string {
   return d.size_kb >= 1024 ? `${(d.size_kb / 1024).toFixed(1).replace(".", ",")} МБ` : `${d.size_kb} КБ`;
 }
 
-/** «Документы»: общая библиотека документов товаров — загрузка файлов и ссылок, переименование, удаление. Привязка к товарам — в карточке товара. */
+/**
+ * «Документы»: общая библиотека документов товаров — массовая загрузка (код товара в имени файла), загрузка файла
+ * или ссылки, переименование, привязка к товарам по списку кодов, удаление. Отвязать — в карточке товара.
+ */
 export function DocumentsView() {
   const qs = useQueryState();
   const q = qs.get("q");
@@ -102,7 +106,13 @@ export function DocumentsView() {
           )}
         </div>
         {data ? <Pagination page={data.page} pages={data.pages} hrefFor={(p) => qs.hrefFor({ page: p })} className="mt-[24px]" /> : null}
-        <p className="mt-[16px] text-[13px] leading-[18px] text-sub">Документ привязывается к товарам в карточке товара («Товары» → карточка) или столбцом «Документы» при импорте (#номер документа).</p>
+        <p className="mt-[16px] text-[13px] leading-[18px] text-sub">
+          Документ привязывается к товарам при массовой загрузке (код в имени файла), списком кодов в «Изменить», в карточке товара («Товары» → карточка) или столбцом «Документы» при
+          импорте (#номер документа).
+        </p>
+      </Card>
+      <Card>
+        <BulkDocumentsUpload onDone={list.reload} />
       </Card>
       <Card>
         <NewDocumentForm
@@ -136,6 +146,7 @@ function EditDocumentModal({ doc, onClose, onSaved }: { doc: AdminDocument; onCl
   const [title, setTitle] = useState(doc.title);
   const [kind, setKind] = useState(doc.kind);
   const [url, setUrl] = useState(doc.url ?? "");
+  const [codes, setCodes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const save = async (e: React.FormEvent) => {
@@ -143,7 +154,7 @@ function EditDocumentModal({ doc, onClose, onSaved }: { doc: AdminDocument; onCl
     if (!title.trim()) return setError("Укажите название");
     setBusy(true);
     try {
-      await adminApi.updateDocument(doc.id, { title: title.trim(), kind, ...(!doc.has_file && url.trim() ? { url: url.trim() } : {}) });
+      await adminApi.updateDocument(doc.id, { title: title.trim(), kind, ...(!doc.has_file && url.trim() ? { url: url.trim() } : {}), ...(codes.trim() ? { attach_codes: codes.trim() } : {}) });
       toast.success("Документ сохранён");
       onSaved();
     } catch (err) {
@@ -158,6 +169,17 @@ function EditDocumentModal({ doc, onClose, onSaved }: { doc: AdminDocument; onCl
         <Input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Название" maxLength={300} className={fieldCls} />
         <Select options={DOC_KIND_OPTIONS} value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Вид документа" />
         {!doc.has_file ? <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Ссылка https://…" aria-label="Ссылка" className={fieldCls} /> : null}
+        <label htmlFor="doc-codes" className="mt-[6px] text-[14px] leading-[20px] text-[#555]">
+          Привязать ещё к товарам — коды через запятую или столбцом из Excel (сейчас товаров: {int(doc.products ?? 0)})
+        </label>
+        <textarea
+          id="doc-codes"
+          value={codes}
+          onChange={(e) => setCodes(e.target.value)}
+          rows={4}
+          placeholder="200189, 200190, 200191"
+          className="w-full resize-y rounded-[7px] border border-line bg-white px-[12px] py-[8px] text-[14px] leading-[20px] text-black outline-none transition-colors placeholder:text-muted hover:border-outline focus:border-outline-hover"
+        />
         <ErrorLine error={error} />
         <div className={cn("mt-[10px] flex justify-end gap-[10px]")}>
           <Button variant="outline" className={btnCls} onClick={onClose} disabled={busy}>

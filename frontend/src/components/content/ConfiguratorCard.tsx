@@ -3,6 +3,9 @@ import Image from "next/image";
 import { ButtonLink } from "@/components/ui/Button";
 import { imageOf, type ConfiguratorItem } from "./types";
 
+/** Онлайн-конфигураторы — на сайте производителя (DKC): открываются в новой вкладке. */
+export const externalLink = (url: string) => (/^https?:\/\//.test(url) ? { target: "_blank", rel: "noopener noreferrer" } : {});
+
 /** Карточка конфигуратора: серая плашка #F7F8F9 r11 (как сервисные плитки лендинга), иллюстрация справа, жёлтая кнопка. */
 export function ConfiguratorCard({ item }: { item: ConfiguratorItem }) {
   const img = imageOf(item);
@@ -11,7 +14,7 @@ export function ConfiguratorCard({ item }: { item: ConfiguratorItem }) {
       <div className="flex flex-1 flex-col px-[24px] pb-[24px] pt-[22px] md:px-[34px] md:pb-[32px] md:pt-[30px]">
         <span className="inline-flex h-[24px] items-center self-start rounded-[15px] bg-white px-[11px] text-[13px] leading-[18px] text-g333">Онлайн-конфигуратор</span>
         <h3 className="mt-[14px] text-[20px] font-bold leading-[26px] md:text-[22px] md:leading-[28px]">
-          <Link href={item.url} className="after:absolute after:inset-0 after:content-['']">
+          <Link href={item.url} {...externalLink(item.url)} className="after:absolute after:inset-0 after:content-['']">
             {item.name}
           </Link>
         </h3>

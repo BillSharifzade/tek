@@ -237,6 +237,8 @@ export interface ProductPatch {
   is_new?: boolean;
   /** страна производства товара; null — как у бренда */
   country_origin?: string | null;
+  /** конфигуратор в «Сервисах» карточки товара (slug); null — убрать */
+  configurator?: string | null;
 }
 
 /** Вид документа товара (группы на странице товара: Сертификаты / Описание / Чертежи / Каталоги). */
@@ -254,6 +256,8 @@ export interface AdminDocument {
   created_at?: string;
   /** у скольких товаров */
   products?: number;
+  /** при загрузке: такой же файл уже был в библиотеке — новый не создан, привязан существующий */
+  reused?: boolean;
 }
 
 export interface DocumentInput {
@@ -263,6 +267,8 @@ export interface DocumentInput {
   file?: File | null;
   /** сразу привязать к товару */
   product_id?: string;
+  /** привязать к товарам с этими кодами (через запятую) */
+  codes?: string;
 }
 
 export interface AdminAccessory {
@@ -303,6 +309,8 @@ export interface BrandPatch {
 /** Карточка товара в панели: строка списка + документы, комплектующие, предложение, страны. */
 export interface AdminProductDetail extends AdminProduct {
   country_origin: string | null;
+  /** slug конфигуратора или null */
+  configurator: string | null;
   brand_info: Pick<AdminBrand, "id" | "slug" | "name" | "country_brand" | "country_origin"> | null;
   documents: AdminDocument[];
   accessories: AdminAccessory[];

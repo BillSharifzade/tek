@@ -28,14 +28,13 @@ function flatten(nodes: CategoryNode[]): string[] {
 /** Собирается по запросу (при сборке образа API нет); данные API кешируются на час. */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection();
-  const [tree, products, news, projects, services, brands, configurators] = await Promise.all([
+  const [tree, products, news, projects, services, brands] = await Promise.all([
     safe(publicGet<CategoryNode[]>("/catalog/tree", undefined, 3600), []),
     allPages<{ slug: string }>("/catalog/products", 100),
     allPages<{ slug: string; date?: string }>("/content/news", 100),
     allPages<{ slug: string; date?: string }>("/content/projects", 100),
     safe(publicGet<{ slug: string }[]>("/content/services", undefined, 3600), []),
     safe(publicGet<{ slug: string }[]>("/brands", undefined, 3600), []),
-    safe(publicGet<{ slug: string }[]>("/content/configurators", undefined, 3600), []),
   ]);
   const at = (path: string, priority: number, lastModified?: string): MetadataRoute.Sitemap[number] => ({
     url: `${SITE.url}${path}`,
@@ -50,6 +49,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...projects.map((p) => at(`/projects/${p.slug}`, 0.5, p.date)),
     ...news.map((n) => at(`/news/${n.slug}`, 0.5, n.date)),
     ...brands.map((b) => at(`/brands/${b.slug}`, 0.5)),
-    ...configurators.map((c) => at(`/configurators/${c.slug}`, 0.4)),
   ];
 }

@@ -14,11 +14,13 @@ Pricing rule (applies everywhere a price is shown; revision R5):
 * discount: anonymous and accounts without a discount → 0 %; otherwise the manually set personal discount — the most specific
   matching row of `user_price_rules` (product > brand > category (nearest ancestor) > `users.discount_pct`). It is not
   credited to the bonus account: the account simply sees its own prices.
-* `Price.list = list_price * (1 - discount/100)` — the account's regular price; `Price.price` — what it pays:
-  `sale_price * (1 - discount/100)` for a promo item (Распродажа), otherwise `= list`. The UI strikes `list` through
-  (+ "выгода N с." = `savings`) only when `price < list`, i.e. only for promo items; a personal discount is never struck through.
+* `Price.list = list_price * (1 - discount/100)` — the account's regular price; `Price.price` — what it pays (`= list`).
+  A promo item (Распродажа, `sale_price`) gets **no** personal discount (client, 2026-10-18): `list = list_price`,
+  `price = sale_price`, `discount_pct = 0` for everyone. The UI strikes `list` through (+ "выгода N с." = `savings`) only when
+  `price < list`, i.e. only for promo items; a personal discount is never struck through.
 * cashback is a separate loyalty programme set per product (`products.cashback_pct`, 0–50 %, 0 = none):
-  `Price.cashback = price * cashback_pct/100` per unit (shown as the «Кешбэк N с.» badge only when > 0). It is credited to
+  `Price.cashback = price * cashback_pct/100` per unit (shown as the «Кешбэк N с.» badge only when > 0). Only registered
+  accounts see and earn it — for anonymous visitors `cashback` and `cashback_pct` are 0 (also in the cart). It is credited to
   the bonus account when the order is delivered; bonuses can be spent only on purchases (`bonus` in `POST /checkout`).
 
 ## Rules enforced by the API
@@ -112,7 +114,7 @@ Delivery methods: `courier` (Доставка, 30.00 с., Душанбе/Худ�
 | POST | `/leads` | заявка с формы сайта, auth опционально. `{kind: service|feedback|question|project|consultation, name, phone, email?, note?, service?, page?}` → 201 `{id, created_at}`; 422 `name_required` / `phone_invalid` / `email_invalid`. Пишется в `leads` и ставится событие `lead.created` в outbox CRM (исполнитель — закреплённый менеджер клиента, иначе лид-менеджер) |
 | GET | `/content/services` | `[{slug,title,short,body,image}]` ; `/content/services/{slug}` |
 | GET | `/content/pages/{slug}` | `{slug,title,body_html}` for `about`, `contacts`, `support`, `help`, `delivery`, `payment` |
-| GET | `/content/configurators` | `[{slug,name,description,url,image}]` |
+| GET | `/content/configurators` | `[{slug,name,description,url,image}]` — online configurators on dkc.ru (`url` is external; `/configurators/{slug}` on the site redirects there) |
 | GET | `/content/stores` | `[{id,city,name,address,phone,hours,delivery_hint,lat,lon}]` |
 | GET | `/content/vacancies` | `[{id (slug, anchor), dept, title, city, experience, schedule, salary, blocks:[{title, items:string[]}]}]` — active vacancies (admin panel «Вакансии») |
 | GET | `/content/site` | `{online_payment: bool}` — whether Alif / DC online payment is enabled; while it is not, the site texts (footer, «Оплата», FAQ) don't promise it |
@@ -211,7 +213,7 @@ AdminProduct { id, code, slug, name, category:{slug,name}, brand:{slug,name}|nul
                stock_total, stock:[{store_id, city, name, qty}] (every store, 0 when none), is_active, is_hit, is_new,
                badges:["sale"|"hit"|"new"], image|null, created_at,
                // GET/PUT /admin/products/{id}… also return:
-               country_origin|null, brand_info:{id,slug,name,country_brand,country_origin}|null,
+               country_origin|null, configurator: slug|null, brand_info:{id,slug,name,country_brand,country_origin}|null,
                documents: AdminDocument[], accessories:[{group, product_id, code, name, is_active}],
                variant: {group, axes:string[], values:{[axis]:value}, siblings:[{id,code,name,values,is_active}]}|null }
 AdminDocument{ id, title, kind, file_name, size_kb, url|null, has_file: bool, created_at, products: number }
@@ -250,13 +252,13 @@ ImportSummary{ dry_run, rows, created, updated, skipped, categories_created, bra
 | DELETE | `/admin/coupons/{code}` | → 204 (404 when missing) |
 | GET | `/admin/products?q=&category=<slug, with subcategories>&brand=<slug>&active=1\|0&page=&per_page=50` | `{items: AdminProduct[], total, page, per_page, pages}` — includes products taken off sale; exact code match first |
 | GET | `/admin/products/{id}` | `AdminProduct` with documents, accessories, variant, countries |
-| PUT | `/admin/products/{id}` | `{list_price?, sale_price?: number\|null (null = no sale), cashback_pct?, is_active?, is_hit?, is_new?, country_origin?: string\|null}` → `AdminProduct`; 422 `invalid_price` (list > 0; 0 < sale < list), `invalid_cashback` (0–50 %), `invalid_country` (> 60 chars). `country_origin` — the product's own country of production (shown instead of the brand's on the product page). Clears public caches; `is_active` recounts category counters |
+| PUT | `/admin/products/{id}` | `{list_price?, sale_price?: number\|null (null = no sale), cashback_pct?, is_active?, is_hit?, is_new?, country_origin?: string\|null, configurator?: slug\|null}` → `AdminProduct`; 422 `invalid_price` (list > 0; 0 < sale < list), `invalid_cashback` (0–50 %), `invalid_country` (> 60 chars), `invalid_configurator` (unknown slug). `country_origin` — the product's own country of production (shown instead of the brand's on the product page); `configurator` — the button in «Сервисы» on the product page (slug from `/content/configurators`, null = none). Clears public caches; `is_active` recounts category counters |
 | PUT | `/admin/products/{id}/documents` | `{document_ids: int[]}` → `AdminProduct` — replaces the product's documents (from the shared library); 422 `unknown_document` |
 | PUT | `/admin/products/{id}/accessories` | `{items:[{code, group}]}` → `AdminProduct` — replaces accessories (tab «Комплектующие»), in list order; 422 `unknown_product` (codes listed) / `invalid_accessory` |
 | PUT | `/admin/products/{id}/variant` | `{group: string\|null, axes?: string[], values:[{axis, value}]}` → `AdminProduct`. Trade offer: group found by name or created; `axes` set the group's axes (default — the group's current axes); a value for every axis is required; 422 `invalid_variant` (≤ 5 axes, duplicate values in the group, unknown axis). `group: null` — leave the group. Empty groups are deleted |
 | GET | `/admin/documents?q=&page=&per_page=` | `{items: AdminDocument[], …}` — shared document library |
-| POST | `/admin/documents` | `multipart/form-data`: `file` (PDF, JPG, PNG, WebP, GIF, DOC(X), XLS(X), DWG, DXF, ZIP, RAR, 7Z — no SVG; up to 20 MB) **or** `url` (https), `title?` (default — file name), `kind?` (default — guessed from the title), `product_id?` (link to a product) → 201 `AdminDocument`; 409 `duplicate_document` (same url), 422 `unsupported_file` / `file_required` |
-| PUT | `/admin/documents/{id}` | `{title?, kind?, url?}` → `AdminDocument` |
+| POST | `/admin/documents` | `multipart/form-data`: `file` (PDF, JPG, PNG, WebP, GIF, DOC(X), XLS(X), DWG, DXF, ZIP, RAR, 7Z — no SVG; up to 20 MB) **or** `url` (https), `title?` (default — file name), `kind?` (default — guessed from the title), `product_id?` (link to a product), `codes?` (link to the products with these codes — separated by comma, `;`, `+`, space or newline; used by the bulk upload, where the code is the start of the file name) → 201 `AdminDocument`; the same file (name and content) already in the library → 200 `AdminDocument` with `reused: true` (no copy, the existing document is linked to the products); 409 `duplicate_document` (same url), 422 `unknown_codes` (`details.codes` — codes with no product; nothing is saved) / `unsupported_file` / `file_required` |
+| PUT | `/admin/documents/{id}` | `{title?, kind?, url?, attach_codes?: string}` → `AdminDocument`; `attach_codes` links the document to more products by code (same separators; already linked products stay), 422 `unknown_codes` |
 | DELETE | `/admin/documents/{id}` | → 204; removed from every product, the uploaded file is deleted |
 | GET | `/admin/brands` | `[{id, slug, name, country_brand, country_origin, description, logo_url, is_featured, products}]` |
 | PUT | `/admin/brands/{id}` | `{name?, country_brand?, country_origin?, description?}` (`null` clears) → brand row |

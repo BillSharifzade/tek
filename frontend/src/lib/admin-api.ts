@@ -112,11 +112,11 @@ export const adminApi = {
   documents: (q: { q?: string; page?: number; per_page?: number } = {}) => client.get<AdminPaged<AdminDocument>>("/admin/documents", q),
   createDocument: (input: DocumentInput) => {
     const form = new FormData();
-    for (const k of ["title", "kind", "url", "product_id"] as const) if (input[k]) form.append(k, input[k]);
+    for (const k of ["title", "kind", "url", "product_id", "codes"] as const) if (input[k]) form.append(k, input[k]);
     if (input.file) form.append("file", input.file);
     return uploadForm<AdminDocument>("/admin/documents", form);
   },
-  updateDocument: (id: number, patch: { title?: string; kind?: string; url?: string }) => client.put<AdminDocument>(`/admin/documents/${id}`, patch),
+  updateDocument: (id: number, patch: { title?: string; kind?: string; url?: string; attach_codes?: string }) => client.put<AdminDocument>(`/admin/documents/${id}`, patch),
   deleteDocument: (id: number) => client.delete<unknown>(`/admin/documents/${id}`),
   brands: () => client.get<AdminBrand[]>("/admin/brands"),
   updateBrand: (id: number, patch: BrandPatch) => client.put<AdminBrand>(`/admin/brands/${id}`, patch),
