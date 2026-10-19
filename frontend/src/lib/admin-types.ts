@@ -393,6 +393,8 @@ export interface AdminNews {
   excerpt: string;
   image_url: string | null;
   tags: string[];
+  photos: string[];
+  videos: string[];
 }
 
 /** Новость для правки: текст — в разметке панели (абзацы, «- » списки, «## » заголовки, **жирный**, [ссылка](https://…)). */
@@ -408,6 +410,8 @@ export interface NewsInput {
   body_text?: string;
   image_url?: string | null;
   tags?: string[];
+  photos?: string[];
+  videos?: string[];
 }
 
 export interface AdminProject {
@@ -420,8 +424,9 @@ export interface AdminProject {
   service: string;
   image_url: string | null;
   excerpt: string;
+  product_tags: string[];
   photos: string[];
-  video_url: string | null;
+  videos: string[];
   sort: number;
 }
 
@@ -442,8 +447,9 @@ export interface ProjectInput {
   image_url?: string | null;
   excerpt?: string;
   body_text?: string;
+  product_tags?: string[];
   photos?: string[];
-  video_url?: string | null;
+  videos?: string[];
   sort?: number;
   brands?: string[];
   /** коды товаров */

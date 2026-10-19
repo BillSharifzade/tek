@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { ProjectCard } from "@/components/content/ProjectCard";
 import { ProjectFilters, type FilterGroup, type FilterOption } from "@/components/projects/ProjectFilters";
 import { fetchProjectsWithBrands } from "@/components/projects/fetch";
-import { serviceTags, type ProjectDetail } from "@/components/projects/model";
+import { productTags, serviceTags, type ProjectDetail } from "@/components/projects/model";
 
 export const metadata: Metadata = {
   title: "Выполненные проекты",
@@ -29,7 +29,6 @@ export default async function ProjectsPage({ searchParams }: { searchParams: SP 
 
   const brandSlugs = (p: ProjectDetail) => (brandsOf.get(p.slug) ?? []).map((b) => b.slug).filter(Boolean);
   const services = (p: ProjectDetail) => serviceTags(p.service);
-  const productCats = (p: ProjectDetail) => (p.categories ?? []).map((c) => c.slug);
 
   // Варианты — только те, что реально встречаются в проектах (порядок брендов — как в каталоге брендов).
   const brandLabels = new Map(catalog.map((b) => [b.slug, b.name]));
@@ -37,27 +36,29 @@ export default async function ProjectsPage({ searchParams }: { searchParams: SP 
   const serviceOrder: string[] = [];
   for (const p of projects) for (const s of services(p)) if (!serviceOrder.includes(s)) serviceOrder.push(s);
   const serviceRank = serviceTags(serviceOrder.join(","));
-  const productLabels = new Map<string, string>();
-  for (const p of projects) for (const c of p.categories ?? []) productLabels.set(c.slug, c.name);
-  const productOrder = [...productLabels.keys()];
+  // «Продукция» вводится в панели вручную (доработки R6): значение фильтра — само название, без учёта регистра
+  const productLabel = new Map<string, string>();
+  for (const p of projects) for (const t of productTags(p)) if (!productLabel.has(t.toLowerCase())) productLabel.set(t.toLowerCase(), t);
+  const productsOf = (p: ProjectDetail) => productTags(p).map((t) => productLabel.get(t.toLowerCase()) ?? t);
+  const productOrder = [...productLabel.values()].sort((a, b) => a.localeCompare(b, "ru"));
 
   const brandParam = one(sp.brand);
   const productParam = one(sp.product);
   const serviceParam = one(sp.service);
   const brand = brandParam && brandOrder.includes(brandParam) ? brandParam : null;
-  const product = productParam && productOrder.includes(productParam) ? productParam : null;
+  const product = productParam ? (productLabel.get(productParam.trim().toLowerCase()) ?? null) : null;
   const service = serviceParam && serviceRank.includes(serviceParam) ? serviceParam : null;
 
   // каждый фильтр считает варианты по списку, отфильтрованному остальными (как в каталоге)
   const match = (p: ProjectDetail, skip: "brand" | "product" | null) =>
     (skip === "brand" || !brand || brandSlugs(p).includes(brand)) &&
-    (skip === "product" || !product || productCats(p).includes(product)) &&
+    (skip === "product" || !product || productsOf(p).includes(product)) &&
     (!service || services(p).includes(service));
   const filtered = projects.filter((p) => match(p, null));
 
   const groups: FilterGroup[] = [
     { param: "brand", title: "Вендоры", active: brand, options: countOptions(projects.filter((p) => match(p, "brand")), brandSlugs, brandLabels, brandOrder, brand) },
-    { param: "product", title: "Продукция", active: product, options: countOptions(projects.filter((p) => match(p, "product")), productCats, productLabels, productOrder, product) },
+    { param: "product", title: "Продукция", active: product, options: countOptions(projects.filter((p) => match(p, "product")), productsOf, new Map(), productOrder, product) },
   ];
 
   const hrefWith = (patch: Record<string, string | null>) => {

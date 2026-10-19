@@ -1,6 +1,6 @@
 "use client";
 
-import { ImageIcon } from "lucide-react";
+import { ImageIcon, Plus, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { adminApi } from "@/lib/admin-api";
 import { asset } from "@/lib/asset";
@@ -78,6 +78,105 @@ export function ImageField({ label, value, onChange, id, className }: { label: s
         </div>
       </div>
     </FieldLabel>
+  );
+}
+
+const removeBtn = "inline-flex size-[32px] shrink-0 items-center justify-center rounded-[6px] text-sub transition-colors hover:bg-btn hover:text-black";
+
+const MAX_PHOTOS = 30;
+
+/** Галерея (проект, новость): фото по одному — ссылкой или файлом, либо сразу несколько файлов «Загрузить фото». */
+export function PhotoListField({ label, value, onChange, id }: { label: string; value: string[]; onChange: (v: string[]) => void; id: string }) {
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const uploadMany = async (files: File[]) => {
+    const room = MAX_PHOTOS - value.length;
+    if (files.length > room) toast.error(`В галерее не больше ${MAX_PHOTOS} фото — загрузим первые ${Math.max(room, 0)}`);
+    const big = files.filter((f) => f.size > 20 * 1024 * 1024);
+    if (big.length) toast.error(`Больше 20 МБ, пропущены: ${big.map((f) => f.name).join(", ")}`);
+    const queue = files.filter((f) => f.size <= 20 * 1024 * 1024).slice(0, Math.max(room, 0));
+    if (!queue.length) return;
+    setBusy(true);
+    const urls: string[] = [];
+    try {
+      for (const f of queue) urls.push((await adminApi.uploadFile(f, "image")).url);
+    } catch (e) {
+      toast.error(errorMessage(e, "Не удалось загрузить фото"));
+    } finally {
+      setBusy(false);
+      if (urls.length) {
+        // пустые строки («Добавить фото» без картинки) заменяем загруженными
+        onChange([...value.filter((v) => v.trim()), ...urls]);
+        toast.success(urls.length === 1 ? "Фото загружено" : `Загружено фото: ${urls.length}`);
+      }
+    }
+  };
+  return (
+    <div>
+      <p className={labelCls}>{label}</p>
+      {value.length > 0 ? (
+        <div className="mt-[8px] flex flex-col gap-[14px]">
+          {value.map((p, i) => (
+            <div key={i} className="flex items-start gap-[8px]">
+              <ImageField id={`${id}-${i}`} label={`Фото ${i + 1}`} value={p} onChange={(v) => onChange(value.map((x, j) => (j === i ? v : x)))} className="flex-1" />
+              <button type="button" className={cn(removeBtn, "mt-[26px]")} onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label={`Убрать фото ${i + 1}`} title="Убрать фото">
+                <Trash2 className="size-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <div className="mt-[10px] flex flex-wrap gap-[8px]">
+        <Button variant="secondary" size="sm" className={btnCls} icon={<Upload className="size-4" aria-hidden />} loading={busy} disabled={value.length >= MAX_PHOTOS} onClick={() => fileRef.current?.click()}>
+          Загрузить фото
+        </Button>
+        <Button variant="outline" size="sm" className={btnCls} icon={<Plus className="size-4" aria-hidden />} disabled={value.length >= MAX_PHOTOS} onClick={() => onChange([...value, ""])}>
+          Добавить по ссылке
+        </Button>
+      </div>
+      <p className="mt-[4px] text-[13px] leading-[18px] text-muted">Можно выбрать сразу несколько файлов (JPG, PNG, WebP, GIF до 20 МБ), до {MAX_PHOTOS} фото. На сайте фото открываются на весь экран.</p>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          if (files.length) uploadMany(files);
+        }}
+      />
+    </div>
+  );
+}
+
+/** Видео: несколько ссылок https://… — ролики YouTube встраиваются плеером, остальные — кнопкой «Смотреть видео». */
+export function VideoListField({ value, onChange, id }: { value: string[]; onChange: (v: string[]) => void; id: string }) {
+  const rows = value.length > 0 ? value : [""];
+  const set = (i: number, v: string) => onChange(rows.map((x, j) => (j === i ? v : x)));
+  return (
+    <div>
+      <label htmlFor={`${id}-0`} className={labelCls}>
+        Видео
+      </label>
+      <div className="mt-[6px] flex flex-col gap-[8px]">
+        {rows.map((v, i) => (
+          <div key={i} className="flex items-center gap-[8px]">
+            <Input id={`${id}-${i}`} value={v} onChange={(e) => set(i, e.target.value)} placeholder="https://www.youtube.com/watch?v=…" aria-label={`Видео ${i + 1}`} className={cn(fieldCls, "flex-1")} />
+            {rows.length > 1 || v ? (
+              <button type="button" className={removeBtn} onClick={() => onChange(rows.filter((_, j) => j !== i))} aria-label={`Убрать видео ${i + 1}`} title="Убрать видео">
+                <Trash2 className="size-4" />
+              </button>
+            ) : null}
+          </div>
+        ))}
+      </div>
+      <p className="mt-[4px] text-[13px] leading-[18px] text-muted">Ссылка https://… (YouTube и т. п.), до 20 видео</p>
+      <Button variant="secondary" size="sm" className={cn(btnCls, "mt-[8px]")} icon={<Plus className="size-4" aria-hidden />} disabled={rows.length >= 20} onClick={() => onChange([...rows, ""])}>
+        Добавить видео
+      </Button>
+    </div>
   );
 }
 

@@ -13,8 +13,8 @@ export interface ProjectLike {
   service?: string | null;
   image?: string | null;
   image_url?: string | null;
-  /** верхние разделы каталога применённых продуктов (фильтр «Продукция») */
-  categories?: { slug: string; name: string }[] | null;
+  /** продукция проекта (фильтр «Продукция») — вводится в панели вручную, как «Услуга» */
+  product_tags?: string[] | null;
 }
 
 export type ProjectBrandRef = string | { slug?: string | null; name: string; logo?: string | null };
@@ -26,7 +26,7 @@ export interface ProjectDetail extends ProjectLike {
   brands?: ProjectBrandRef[] | null;
   products?: ProductCard[] | null;
   photos?: string[] | null;
-  video_url?: string | null;
+  videos?: string[] | null;
 }
 
 export interface BrandLite {
@@ -73,6 +73,18 @@ export function serviceTags(service: string | null | undefined): string[] {
     return i === -1 ? SERVICE_ORDER.length : i;
   };
   return out.map((s, i) => ({ s, i })).sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i).map((x) => x.s);
+}
+
+// ── Продукция (вводится в панели вручную, как «Услуга») ─────────────────────────────────────
+
+/** Продукция проекта без пустых и повторов (без учёта регистра). */
+export function productTags(p: Pick<ProjectLike, "product_tags">): string[] {
+  const out: string[] = [];
+  for (const raw of p.product_tags ?? []) {
+    const t = raw.trim().replace(/\s+/g, " ");
+    if (t && !out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t);
+  }
+  return out;
 }
 
 // ── Бренды ─────────────────────────────────────────────────────────────────────────────────

@@ -1,9 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { useHydrated } from "@/lib/hooks";
+import { packStep } from "@/lib/qty";
+import { useCart } from "@/store/cart";
 import { brandLogo } from "@/components/content/brands";
+import { IconBasket, IconCheckGreen } from "@/components/icons/figma";
 import { ImageBox } from "@/components/ui/ImageBox";
 import type { SuggestBrand, SuggestCategory, SuggestProduct } from "./SearchBox";
 
@@ -43,6 +48,50 @@ function IconArrowRight(props: React.SVGProps<SVGSVGElement>) {
 }
 
 const label = "flex items-center gap-[6px] text-[14px] leading-[18px] text-muted";
+
+const quickCls = "absolute right-[4px] top-1/2 flex h-[36px] w-[44px] -translate-y-1/2 items-center justify-center rounded-[7px] text-black transition-colors";
+
+/**
+ * Быстрое добавление в корзину из подсказок (доработки R6, референс — Петрович): жёлтая кнопка с корзиной справа
+ * в строке товара, одна упаковка. Товар уже в корзине — серая кнопка с галочкой ведёт в корзину; нет в наличии — кнопки нет.
+ */
+function QuickAdd({ p, onNavigate }: { p: SuggestProduct; onNavigate: () => void }) {
+  const hydrated = useHydrated();
+  const inCart = useCart((s) => s.cart?.items.some((i) => i.product.id === p.id) ?? false);
+  const add = useCart((s) => s.add);
+  const [busy, setBusy] = useState(false);
+  if (!p.in_stock) return null;
+  if (hydrated && inCart && !busy) {
+    return (
+      <Link href="/cart" tabIndex={-1} onClick={onNavigate} aria-label={`${p.name} — в корзине. Перейти в корзину`} title="В корзине — перейти в корзину" className={cn(quickCls, "bg-btn hover:bg-btn-hover")}>
+        <IconBasket width={20} height={16} />
+        <IconCheckGreen className="absolute right-[6px] top-[5px] ring-2 ring-btn rounded-full" />
+      </Link>
+    );
+  }
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      disabled={busy}
+      aria-label={`В корзину: ${p.name}`}
+      title="В корзину"
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await add(p.id, packStep(p));
+        } catch {
+          /* тост из стора */
+        } finally {
+          setBusy(false);
+        }
+      }}
+      className={cn(quickCls, "bg-brand hover:bg-brand-hover disabled:opacity-70")}
+    >
+      <IconBasket width={20} height={16} />
+    </button>
+  );
+}
 
 export function SearchDropdown({
   id,
@@ -173,24 +222,28 @@ export function SearchDropdown({
               </div>
               <ul className="mt-[6px] flex flex-col" role="presentation">
                 {products.map((p, k) => (
-                  <li key={p.slug} role="presentation">
+                  <li key={p.slug} role="presentation" className="group/row relative">
                     <Link
                       href={`/product/${p.slug}`}
                       {...opt(prodBase + k)}
-                      className="group flex gap-[14px] rounded-[8px] px-[4px] py-[10px] transition-colors hover:bg-surface data-[active]:bg-surface"
+                      className={cn(
+                        "group flex gap-[14px] rounded-[8px] px-[4px] py-[10px] transition-colors group-hover/row:bg-surface data-[active]:bg-surface",
+                        p.in_stock && "pr-[60px]",
+                      )}
                     >
                       <ImageBox src={p.image} alt="" label={p.name} className="size-[56px] shrink-0" sizes="56px" rounded="rounded-[6px]" />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[13px] leading-[16px] text-muted">
                           Код: <span className="text-g333 tnum">{p.code}</span>
                         </span>
-                        <span className="mt-[3px] line-clamp-2 text-[14px] leading-[18px] text-g333 transition-colors group-hover:text-black group-data-[active]:text-black">{p.name}</span>
+                        <span className="mt-[3px] line-clamp-2 text-[14px] leading-[18px] text-g333 transition-colors group-hover/row:text-black group-data-[active]:text-black">{p.name}</span>
                         <span className="mt-[4px] flex items-baseline gap-[8px]">
                           <span className="text-[15px] font-bold leading-[18px] text-black tnum">{money(p.price)}</span>
                           {p.in_stock ? null : <span className="text-[12px] leading-[15px] text-muted">нет в наличии</span>}
                         </span>
                       </span>
                     </Link>
+                    <QuickAdd p={p} onNavigate={onNavigate} />
                   </li>
                 ))}
               </ul>

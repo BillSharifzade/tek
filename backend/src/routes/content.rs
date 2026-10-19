@@ -47,8 +47,8 @@ struct ProjectListRow {
     image: Option<String>,
     excerpt: String,
     brands: Value,
-    /// верхние разделы каталога, к которым относятся применённые продукты (фильтр «Продукция»)
-    categories: Value,
+    /// продукция проекта (фильтр «Продукция») — вводится в панели вручную
+    product_tags: Vec<String>,
     #[serde(skip)]
     total: i64,
 }
@@ -58,14 +58,9 @@ async fn projects(State(state): State<AppState>, Query(p): Query<Paging>, header
     state
         .cached_json(format!("projects:{page}:{per}"), &headers, |state| async move {
             let rows = sqlx::query_as::<_, ProjectListRow>(
-                r#"SELECT p.slug, p.title, p.year, p.project_date, p.object, p.service, p.image_url, p.excerpt,
+                r#"SELECT p.slug, p.title, p.year, p.project_date, p.object, p.service, p.image_url, p.excerpt, p.product_tags,
                           COALESCE((SELECT jsonb_agg(jsonb_build_object('slug', b.slug, 'name', b.name, 'logo', b.logo_url) ORDER BY b.sort, b.id)
                                     FROM project_brands pb JOIN brands b ON b.id = pb.brand_id WHERE pb.project_id = p.id), '[]'::jsonb) AS brands,
-                          COALESCE((SELECT jsonb_agg(jsonb_build_object('slug', t.slug, 'name', t.name) ORDER BY t.sort, t.id) FROM (
-                                      SELECT DISTINCT tc.id, tc.slug, tc.name, tc.sort
-                                      FROM project_products pp JOIN products pr ON pr.id = pp.product_id
-                                      JOIN categories c ON c.id = pr.category_id JOIN categories tc ON tc.path = split_part(c.path, '/', 1)
-                                      WHERE pp.project_id = p.id) t), '[]'::jsonb) AS categories,
                           count(*) OVER() AS total
                    FROM projects p ORDER BY p.project_date DESC, p.sort, p.id LIMIT $1 OFFSET $2"#,
             )
@@ -85,7 +80,7 @@ async fn project(State(state): State<AppState>, Path(slug): Path<String>, header
             let row: Option<(i32, Value)> = sqlx::query_as(
                 r#"SELECT t.id, to_jsonb(t) - 'id' FROM (
                      SELECT p.id, p.slug, p.title, p.year, p.project_date AS date, p.object, p.service, p.image_url AS image, p.excerpt, p.body,
-                            p.photos, p.video_url,
+                            p.product_tags, p.photos, p.videos,
                             COALESCE((SELECT jsonb_agg(jsonb_build_object('slug', b.slug, 'name', b.name, 'logo', b.logo_url) ORDER BY b.sort, b.id)
                                       FROM project_brands pb JOIN brands b ON b.id = pb.brand_id WHERE pb.project_id = p.id), '[]'::jsonb) AS brands
                      FROM projects p WHERE p.slug = $1) t"#,
@@ -128,7 +123,7 @@ async fn news_item(State(state): State<AppState>, Path(slug): Path<String>, head
     state
         .cached_json(format!("news:{slug}"), &headers, |state| async move {
             let row: Option<Value> = sqlx::query_scalar(
-                "SELECT to_jsonb(t) FROM (SELECT slug, title, published_at AS date, excerpt, body, image_url AS image, tags FROM news WHERE slug = $1) t",
+                "SELECT to_jsonb(t) FROM (SELECT slug, title, published_at AS date, excerpt, body, image_url AS image, tags, photos, videos FROM news WHERE slug = $1) t",
             )
             .bind(&slug)
             .fetch_optional(&state.pool)

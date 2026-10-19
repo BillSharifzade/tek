@@ -16,7 +16,7 @@ import { Pagination } from "@/components/ui/Pagination";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { DataTable, type Column } from "@/components/account/DataTable";
 import { Card, CardTitle, EmptyState, btnCls, errorMessage, fieldCls, labelCls } from "@/components/account/shared";
-import { FieldLabel, ImageField, MarkupField, splitList } from "./ContentFields";
+import { FieldLabel, ImageField, MarkupField, PhotoListField, VideoListField, splitList } from "./ContentFields";
 import { ConfirmModal, ErrorLine, SearchField, Spinner, useLoad } from "./shared";
 import { useQueryState, useSearchText } from "./useQueryState";
 
@@ -152,11 +152,12 @@ function ProjectForm({ initial, brands }: { initial: AdminProjectDetail | null; 
   const [year, setYear] = useState(initial?.year ?? "");
   const [object, setObject] = useState(initial?.object ?? "");
   const [service, setService] = useState(initial?.service ?? "");
+  const [productTags, setProductTags] = useState((initial?.product_tags ?? []).join(", "));
   const [image, setImage] = useState(initial?.image_url ?? "");
   const [excerpt, setExcerpt] = useState(initial?.excerpt ?? "");
   const [body, setBody] = useState(initial?.body_text ?? "");
   const [photos, setPhotos] = useState<string[]>(initial?.photos ?? []);
-  const [video, setVideo] = useState(initial?.video_url ?? "");
+  const [videos, setVideos] = useState<string[]>(initial?.videos ?? []);
   const [brandSlugs, setBrandSlugs] = useState<string[]>(initial?.brands ?? []);
   const [products, setProducts] = useState((initial?.products ?? []).map((p) => p.code).join(", "));
   const [sort, setSort] = useState(String(initial?.sort ?? 0));
@@ -176,11 +177,12 @@ function ProjectForm({ initial, brands }: { initial: AdminProjectDetail | null; 
         year: year.trim(),
         object: object.trim(),
         service: service.trim(),
+        product_tags: splitList(productTags),
         image_url: image.trim() || null,
         excerpt: excerpt.trim(),
         body_text: body,
         photos: photos.map((p) => p.trim()).filter(Boolean),
-        video_url: video.trim() || null,
+        videos: videos.map((v) => v.trim()).filter(Boolean),
         brands: brandSlugs,
         products: splitList(products),
         sort: Number(sort) || 0,
@@ -235,32 +237,18 @@ function ProjectForm({ initial, brands }: { initial: AdminProjectDetail | null; 
             <Input id="pj-service" value={service} onChange={(e) => setService(e.target.value)} maxLength={300} className={fieldCls} />
           </FieldLabel>
         </div>
+        <FieldLabel label="Продукция" htmlFor="pj-product-tags" hint="Через запятую, например «Кабель 110 кВ, Муфты, КТП» — из этих названий собирается фильтр «Продукция» на странице «Проекты»">
+          <Input id="pj-product-tags" value={productTags} onChange={(e) => setProductTags(e.target.value)} className={fieldCls} />
+        </FieldLabel>
         <FieldLabel label="Анонс" htmlFor="pj-excerpt">
           <Textarea id="pj-excerpt" value={excerpt} onChange={(e) => setExcerpt(e.target.value)} maxLength={1000} rows={3} className={cn(fieldCls, "h-auto py-[8px]")} />
         </FieldLabel>
         <ImageField id="pj-image" label="Главная картинка" value={image} onChange={setImage} />
         <MarkupField id="pj-body" label="Описание проекта" value={body} onChange={setBody} />
 
-        <div>
-          <p className={labelCls}>Фотографии (галерея на странице проекта)</p>
-          <div className="mt-[8px] flex flex-col gap-[14px]">
-            {photos.map((p, i) => (
-              <div key={i} className="flex items-start gap-[8px]">
-                <ImageField id={`pj-photo-${i}`} label={`Фото ${i + 1}`} value={p} onChange={(v) => setPhotos((ps) => ps.map((x, j) => (j === i ? v : x)))} className="flex-1" />
-                <button type="button" className={cn(iconBtn, "mt-[26px]")} onClick={() => setPhotos((ps) => ps.filter((_, j) => j !== i))} aria-label={`Убрать фото ${i + 1}`} title="Убрать фото">
-                  <Trash2 className="size-4" />
-                </button>
-              </div>
-            ))}
-          </div>
-          <Button variant="secondary" size="sm" className={cn(btnCls, "mt-[10px]")} icon={<Plus className="size-4" aria-hidden />} disabled={photos.length >= 30} onClick={() => setPhotos((ps) => [...ps, ""])}>
-            Добавить фото
-          </Button>
-        </div>
+        <PhotoListField id="pj-photo" label="Фотографии (галерея «Фото с объекта»)" value={photos} onChange={setPhotos} />
 
-        <FieldLabel label="Видео" htmlFor="pj-video" hint="Ссылка https://… (YouTube и т. п.)">
-          <Input id="pj-video" value={video} onChange={(e) => setVideo(e.target.value)} placeholder="https://" className={fieldCls} />
-        </FieldLabel>
+        <VideoListField id="pj-video" value={videos} onChange={setVideos} />
 
         <div>
           <p className={labelCls}>Бренды (логотипы на странице проекта и фильтр «Бренды»)</p>
@@ -278,7 +266,7 @@ function ProjectForm({ initial, brands }: { initial: AdminProjectDetail | null; 
           </div>
         </div>
 
-        <FieldLabel label="Применённые товары" htmlFor="pj-products" hint="Коды товаров через запятую — карточки «Применённая продукция» на странице проекта">
+        <FieldLabel label="Применённые товары" htmlFor="pj-products" hint="Коды товаров нашего каталога через запятую — карточки «Применённые продукты» на странице проекта (на фильтр не влияют)">
           <Textarea id="pj-products" value={products} onChange={(e) => setProducts(e.target.value)} rows={2} className={cn(fieldCls, "h-auto py-[8px] tnum")} />
         </FieldLabel>
         {initial?.products.length ? (

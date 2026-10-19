@@ -15,7 +15,7 @@ import { Pagination } from "@/components/ui/Pagination";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { DataTable, type Column } from "@/components/account/DataTable";
 import { Card, CardTitle, EmptyState, btnCls, errorMessage, fieldCls } from "@/components/account/shared";
-import { FieldLabel, ImageField, MarkupField, splitList } from "./ContentFields";
+import { FieldLabel, ImageField, MarkupField, PhotoListField, VideoListField, splitList } from "./ContentFields";
 import { ConfirmModal, ErrorLine, SearchField, Spinner, useLoad } from "./shared";
 import { useQueryState, useSearchText } from "./useQueryState";
 
@@ -151,6 +151,8 @@ function NewsForm({ initial }: { initial: AdminNewsDetail | null }) {
   const [excerpt, setExcerpt] = useState(initial?.excerpt ?? "");
   const [image, setImage] = useState(initial?.image_url ?? "");
   const [tags, setTags] = useState((initial?.tags ?? []).join(", "));
+  const [photos, setPhotos] = useState<string[]>(initial?.photos ?? []);
+  const [videos, setVideos] = useState<string[]>(initial?.videos ?? []);
   const [body, setBody] = useState(initial?.body_text ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -161,7 +163,17 @@ function NewsForm({ initial }: { initial: AdminNewsDetail | null }) {
     if (!title.trim()) return setError("Укажите заголовок");
     setBusy(true);
     try {
-      const input = { title: title.trim(), slug: slug.trim() || undefined, published_at: published, excerpt: excerpt.trim(), body_text: body, image_url: image.trim() || null, tags: splitList(tags) };
+      const input = {
+        title: title.trim(),
+        slug: slug.trim() || undefined,
+        published_at: published,
+        excerpt: excerpt.trim(),
+        body_text: body,
+        image_url: image.trim() || null,
+        tags: splitList(tags),
+        photos: photos.map((p) => p.trim()).filter(Boolean),
+        videos: videos.map((v) => v.trim()).filter(Boolean),
+      };
       const saved = initial ? await adminApi.updateNews(initial.id, input) : await adminApi.createNews(input);
       toast.success(initial ? "Новость сохранена" : "Новость опубликована");
       if (!initial) router.replace(`/admin/news/${saved.id}`);
@@ -207,6 +219,8 @@ function NewsForm({ initial }: { initial: AdminNewsDetail | null }) {
           </FieldLabel>
           <ImageField id="nw-image" label="Картинка" value={image} onChange={setImage} />
           <MarkupField id="nw-body" label="Текст новости" value={body} onChange={setBody} />
+          <PhotoListField id="nw-photo" label="Фотогалерея (под текстом новости)" value={photos} onChange={setPhotos} />
+          <VideoListField id="nw-video" value={videos} onChange={setVideos} />
           <ErrorLine error={error} />
           <div className="flex flex-wrap gap-[10px]">
             <Button type="submit" className={btnCls} loading={busy}>

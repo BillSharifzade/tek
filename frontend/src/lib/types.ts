@@ -419,8 +419,10 @@ export interface Project {
   excerpt?: string;
   body?: string;
   brands?: { slug: string; name: string; logo?: string | null }[];
+  /** продукция проекта (фильтр «Продукция») — вводится в панели вручную */
+  product_tags?: string[];
   photos?: string[];
-  video_url?: string | null;
+  videos?: string[];
   products?: ProductCard[];
 }
 
@@ -432,6 +434,10 @@ export interface NewsItem {
   image: string | null;
   body?: string;
   tags?: string[];
+  /** галерея под текстом новости */
+  photos?: string[];
+  /** ссылки на видео (YouTube) */
+  videos?: string[];
 }
 
 export interface Service {

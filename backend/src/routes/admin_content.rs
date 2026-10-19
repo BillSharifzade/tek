@@ -57,6 +57,58 @@ fn body(v: Option<&str>) -> AppResult<String> {
     Ok(markup::to_html(src))
 }
 
+/// Галерея: до 30 фото (путь на сайте, загруженный файл или https-ссылка); пустые строки пропускаются.
+fn photos(v: &[String]) -> AppResult<Vec<String>> {
+    if v.len() > 30 {
+        return Err(invalid("Не больше 30 фотографий"));
+    }
+    let mut out = Vec::new();
+    for p in v {
+        if let Some(u) = image("Фото", Some(p))? {
+            out.push(u);
+        }
+    }
+    Ok(out)
+}
+
+/// Видео: до 20 ссылок https://… (YouTube и т. п.) без повторов; пустые строки пропускаются.
+fn videos(v: &[String]) -> AppResult<Vec<String>> {
+    let mut out: Vec<String> = Vec::new();
+    for (i, u) in v.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).enumerate() {
+        if !u.starts_with("https://") || u.len() > 1000 || u.contains(char::is_whitespace) {
+            return Err(invalid(format!("Видео {}: ссылка https://… (YouTube и т. п.)", i + 1)));
+        }
+        if !out.iter().any(|x| x == u) {
+            out.push(u.to_string());
+        }
+    }
+    if out.len() > 20 {
+        return Err(invalid("Не больше 20 видео"));
+    }
+    Ok(out)
+}
+
+/// Названия для фильтра (продукция проекта): без лишних пробелов, с заглавной буквы, без повторов без учёта регистра.
+fn labels(label: &str, v: &[String]) -> AppResult<Vec<String>> {
+    let mut out: Vec<String> = Vec::new();
+    for raw in v {
+        let t = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut chars = t.chars();
+        let Some(first) = chars.next() else { continue };
+        let t: String = first.to_uppercase().chain(chars).collect();
+        if t.chars().count() > 80 {
+            return Err(invalid(format!("«{label}»: название — до 80 символов")));
+        }
+        if !out.iter().any(|x| x.to_lowercase() == t.to_lowercase()) {
+            out.push(t);
+        }
+    }
+    if out.len() > 30 {
+        return Err(invalid(format!("«{label}»: не больше 30 названий")));
+    }
+    Ok(out)
+}
+
 fn date(label: &str, v: Option<&str>) -> AppResult<NaiveDate> {
     match v.map(str::trim).filter(|s| !s.is_empty()) {
         None => Ok(delivery::today_local()),
@@ -123,9 +175,15 @@ struct NewsInput {
     image_url: Option<String>,
     #[serde(default)]
     tags: Vec<String>,
+    /// галерея под текстом новости
+    #[serde(default)]
+    photos: Vec<String>,
+    /// ссылки на видео (YouTube — встраивается плеером)
+    #[serde(default)]
+    videos: Vec<String>,
 }
 
-const NEWS_COLS: &str = "id, slug, title, published_at, excerpt, image_url, tags";
+const NEWS_COLS: &str = "id, slug, title, published_at, excerpt, image_url, tags, photos, videos";
 
 async fn news_json(conn: &mut PgConnection, id: i32) -> AppResult<Value> {
     let row: Option<(Value, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT to_jsonb(t), t.body FROM (SELECT {NEWS_COLS}, body FROM news WHERE id = $1) t")))
@@ -160,8 +218,16 @@ async fn get_news(State(state): State<AppState>, Manager(_m): Manager, Path(id):
     Ok(Json(news_json(&mut conn, id).await?))
 }
 
-/// (заголовок, дата, анонс, HTML текста, картинка, теги)
-type NewsFields = (String, NaiveDate, String, String, Option<String>, Vec<String>);
+struct NewsFields {
+    title: String,
+    published: NaiveDate,
+    excerpt: String,
+    html: String,
+    image: Option<String>,
+    tags: Vec<String>,
+    photos: Vec<String>,
+    videos: Vec<String>,
+}
 
 fn news_fields(b: &NewsInput) -> AppResult<NewsFields> {
     let title = text("Заголовок", b.title.as_deref(), 300, true)?;
@@ -174,21 +240,32 @@ fn news_fields(b: &NewsInput) -> AppResult<NewsFields> {
     if tags.len() > 10 || tags.iter().any(|t| t.chars().count() > 40) {
         return Err(invalid("Не больше 10 тегов, тег — до 40 символов"));
     }
-    Ok((title, published, excerpt, body(b.body_text.as_deref())?, image("Картинка", b.image_url.as_deref())?, tags))
+    Ok(NewsFields {
+        title,
+        published,
+        excerpt,
+        html: body(b.body_text.as_deref())?,
+        image: image("Картинка", b.image_url.as_deref())?,
+        tags,
+        photos: photos(&b.photos)?,
+        videos: videos(&b.videos)?,
+    })
 }
 
 async fn create_news(State(state): State<AppState>, Manager(_m): Manager, Json(b): Json<NewsInput>) -> AppResult<(StatusCode, Json<Value>)> {
-    let (title, published, excerpt, html, image, tags) = news_fields(&b)?;
+    let f = news_fields(&b)?;
     let mut tx = state.pool.begin().await?;
-    let slug = unique_slug(&mut tx, "news", b.slug.as_deref(), &title, None).await?;
-    let id: i32 = sqlx::query_scalar("INSERT INTO news (slug, title, published_at, excerpt, body, image_url, tags) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id")
+    let slug = unique_slug(&mut tx, "news", b.slug.as_deref(), &f.title, None).await?;
+    let id: i32 = sqlx::query_scalar("INSERT INTO news (slug, title, published_at, excerpt, body, image_url, tags, photos, videos) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id")
         .bind(&slug)
-        .bind(&title)
-        .bind(published)
-        .bind(&excerpt)
-        .bind(&html)
-        .bind(&image)
-        .bind(&tags)
+        .bind(&f.title)
+        .bind(f.published)
+        .bind(&f.excerpt)
+        .bind(&f.html)
+        .bind(&f.image)
+        .bind(&f.tags)
+        .bind(&f.photos)
+        .bind(&f.videos)
         .fetch_one(&mut *tx)
         .await?;
     let v = news_json(&mut tx, id).await?;
@@ -197,20 +274,22 @@ async fn create_news(State(state): State<AppState>, Manager(_m): Manager, Json(b
 }
 
 async fn update_news(State(state): State<AppState>, Manager(_m): Manager, Path(id): Path<i32>, Json(b): Json<NewsInput>) -> AppResult<Json<Value>> {
-    let (title, published, excerpt, html, image, tags) = news_fields(&b)?;
+    let f = news_fields(&b)?;
     let mut tx = state.pool.begin().await?;
     let current: Option<String> = sqlx::query_scalar("SELECT slug FROM news WHERE id = $1 FOR UPDATE").bind(id).fetch_optional(&mut *tx).await?;
     let current = current.ok_or_else(|| AppError::not_found("Новость не найдена"))?;
-    let slug = unique_slug(&mut tx, "news", Some(b.slug.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or(&current)), &title, Some(id)).await?;
-    sqlx::query("UPDATE news SET slug = $2, title = $3, published_at = $4, excerpt = $5, body = $6, image_url = $7, tags = $8 WHERE id = $1")
+    let slug = unique_slug(&mut tx, "news", Some(b.slug.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or(&current)), &f.title, Some(id)).await?;
+    sqlx::query("UPDATE news SET slug = $2, title = $3, published_at = $4, excerpt = $5, body = $6, image_url = $7, tags = $8, photos = $9, videos = $10 WHERE id = $1")
         .bind(id)
         .bind(&slug)
-        .bind(&title)
-        .bind(published)
-        .bind(&excerpt)
-        .bind(&html)
-        .bind(&image)
-        .bind(&tags)
+        .bind(&f.title)
+        .bind(f.published)
+        .bind(&f.excerpt)
+        .bind(&f.html)
+        .bind(&f.image)
+        .bind(&f.tags)
+        .bind(&f.photos)
+        .bind(&f.videos)
         .execute(&mut *tx)
         .await?;
     let v = news_json(&mut tx, id).await?;
@@ -241,9 +320,13 @@ struct ProjectInput {
     image_url: Option<String>,
     excerpt: Option<String>,
     body_text: Option<String>,
+    /// продукция (фильтр «Продукция» на странице «Проекты») — вводится вручную, как «Услуга»
+    #[serde(default)]
+    product_tags: Vec<String>,
     #[serde(default)]
     photos: Vec<String>,
-    video_url: Option<String>,
+    #[serde(default)]
+    videos: Vec<String>,
     sort: Option<i32>,
     /// слаги брендов (фильтр «Бренды» и логотипы на странице проекта)
     #[serde(default)]
@@ -253,7 +336,7 @@ struct ProjectInput {
     products: Vec<String>,
 }
 
-const PROJECT_COLS: &str = "p.id, p.slug, p.title, p.year, p.project_date, p.object, p.service, p.image_url, p.excerpt, p.photos, p.video_url, p.sort";
+const PROJECT_COLS: &str = "p.id, p.slug, p.title, p.year, p.project_date, p.object, p.service, p.image_url, p.excerpt, p.product_tags, p.photos, p.videos, p.sort";
 
 async fn project_json(conn: &mut PgConnection, id: i32) -> AppResult<Value> {
     let row: Option<(Value, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -299,8 +382,9 @@ struct ProjectFields {
     image: Option<String>,
     excerpt: String,
     html: String,
+    product_tags: Vec<String>,
     photos: Vec<String>,
-    video: Option<String>,
+    videos: Vec<String>,
 }
 
 fn project_fields(b: &ProjectInput) -> AppResult<ProjectFields> {
@@ -314,20 +398,6 @@ fn project_fields(b: &ProjectInput) -> AppResult<ProjectFields> {
     if excerpt.chars().count() > 1000 {
         return Err(invalid("Анонс — не длиннее 1000 символов"));
     }
-    if b.photos.len() > 30 {
-        return Err(invalid("Не больше 30 фотографий"));
-    }
-    let mut photos = Vec::new();
-    for p in &b.photos {
-        if let Some(u) = image("Фото", Some(p))? {
-            photos.push(u);
-        }
-    }
-    let video = match b.video_url.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        Some(u) if u.starts_with("https://") && u.len() <= 1000 && !u.contains(char::is_whitespace) => Some(u.to_string()),
-        Some(_) => return Err(invalid("Видео — ссылка https://… (YouTube и т. п.)")),
-        None => None,
-    };
     Ok(ProjectFields {
         title,
         year,
@@ -337,8 +407,9 @@ fn project_fields(b: &ProjectInput) -> AppResult<ProjectFields> {
         image: image("Картинка", b.image_url.as_deref())?,
         excerpt,
         html: body(b.body_text.as_deref())?,
-        photos,
-        video,
+        product_tags: labels("Продукция", &b.product_tags)?,
+        photos: photos(&b.photos)?,
+        videos: videos(&b.videos)?,
     })
 }
 
@@ -380,8 +451,8 @@ async fn create_project(State(state): State<AppState>, Manager(_m): Manager, Jso
     let mut tx = state.pool.begin().await?;
     let slug = unique_slug(&mut tx, "projects", b.slug.as_deref(), &f.title, None).await?;
     let id: i32 = sqlx::query_scalar(
-        r#"INSERT INTO projects (slug, title, year, project_date, object, service, image_url, excerpt, body, photos, video_url, sort)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id"#,
+        r#"INSERT INTO projects (slug, title, year, project_date, object, service, image_url, excerpt, body, photos, videos, sort, product_tags)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id"#,
     )
     .bind(&slug)
     .bind(&f.title)
@@ -393,8 +464,9 @@ async fn create_project(State(state): State<AppState>, Manager(_m): Manager, Jso
     .bind(&f.excerpt)
     .bind(&f.html)
     .bind(&f.photos)
-    .bind(&f.video)
+    .bind(&f.videos)
     .bind(b.sort.unwrap_or(0))
+    .bind(&f.product_tags)
     .fetch_one(&mut *tx)
     .await?;
     project_links(&mut tx, id, &b).await?;
@@ -411,7 +483,7 @@ async fn update_project(State(state): State<AppState>, Manager(_m): Manager, Pat
     let slug = unique_slug(&mut tx, "projects", Some(b.slug.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or(&current)), &f.title, Some(id)).await?;
     sqlx::query(
         r#"UPDATE projects SET slug = $2, title = $3, year = $4, project_date = $5, object = $6, service = $7, image_url = $8, excerpt = $9,
-             body = $10, photos = $11, video_url = $12, sort = COALESCE($13, sort) WHERE id = $1"#,
+             body = $10, photos = $11, videos = $12, sort = COALESCE($13, sort), product_tags = $14 WHERE id = $1"#,
     )
     .bind(id)
     .bind(&slug)
@@ -424,8 +496,9 @@ async fn update_project(State(state): State<AppState>, Manager(_m): Manager, Pat
     .bind(&f.excerpt)
     .bind(&f.html)
     .bind(&f.photos)
-    .bind(&f.video)
+    .bind(&f.videos)
     .bind(b.sort)
+    .bind(&f.product_tags)
     .execute(&mut *tx)
     .await?;
     project_links(&mut tx, id, &b).await?;

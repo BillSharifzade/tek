@@ -36,10 +36,27 @@ export function projectTagHref(tag: string): string {
   return `/projects?service=${encodeURIComponent(tag)}`;
 }
 
+/** Фильтр «Продукция» на странице «Проекты» (доработки R6: продукция проекта вводится вручную). */
+export function projectProductHref(tag: string): string {
+  return `/projects?product=${encodeURIComponent(tag)}`;
+}
+
 /** Пилюли услуг «Поставка / Пуско-наладка / Монтаж»: 24px, r15, #EEF0F2 (на серой плашке — белые). */
-export function ProjectTags({ tags, tagHref = projectTagHref, tone = "grey", className }: { tags: string[]; tagHref?: (tag: string) => string; tone?: "grey" | "white"; className?: string }) {
+export function ProjectTags({
+  tags,
+  tagHref = projectTagHref,
+  tone = "grey",
+  label = "Услуги",
+  className,
+}: {
+  tags: string[];
+  tagHref?: (tag: string) => string;
+  tone?: "grey" | "white";
+  label?: string;
+  className?: string;
+}) {
   return (
-    <ul className={cn("flex flex-wrap gap-[9px]", className)} aria-label="Услуги">
+    <ul className={cn("flex flex-wrap gap-[9px]", className)} aria-label={label}>
       {tags.map((t) => (
         <li key={t}>
           <Link

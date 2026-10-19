@@ -3,9 +3,11 @@ import type { ReactNode } from "react";
 import { countLabel } from "@/lib/format";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { Prose } from "@/components/content/Prose";
+import { PhotoGallery } from "@/components/content/PhotoGallery";
+import { VideoList } from "@/components/content/Videos";
 import { ProductGrid } from "@/components/product/ProductGrid";
-import { projectBrands, projectImage, serviceTags, type BrandLite, type ProjectDetail } from "./model";
-import { AsideCard, BrandLinks, BrandTiles, FactList, OtherProjects, PhotoGrid, ProjectHero, ProjectVideo, SectionHeading, ServiceFact } from "./detail";
+import { productTags, projectBrands, projectImage, serviceTags, type BrandLite, type ProjectDetail } from "./model";
+import { AsideCard, BrandLinks, BrandTiles, FactList, OtherProjects, ProductFact, ProjectHero, SectionHeading, ServiceFact } from "./detail";
 
 /** Похожие проекты: сначала с общими видами работ, по порядку списка после текущего. */
 function pickOthers(all: ProjectDetail[], current: ProjectDetail, n = 3): ProjectDetail[] {
@@ -19,15 +21,16 @@ function pickOthers(all: ProjectDetail[], current: ProjectDetail, n = 3): Projec
 
 /**
  * Страница проекта: название, краткие данные (год, услуги, объект, бренды, продукция), описание, видео YouTube,
- * фото с объекта, применённые продукты каталога, другие проекты. Блоки без данных не выводятся.
+ * фото с объекта (по клику — на весь экран), применённые продукты каталога, другие проекты. Блоки без данных не выводятся.
  */
 export function ProjectView({ project, catalog, all }: { project: ProjectDetail; catalog: BrandLite[]; all: ProjectDetail[] }) {
   const image = projectImage(project);
   const tags = serviceTags(project.service);
   const brands = projectBrands(project, catalog);
+  const productLabels = productTags(project);
   const products = project.products ?? [];
   const photos = (project.photos ?? []).filter((src) => src && src !== image);
-  const video = project.video_url?.trim() || null;
+  const videos = (project.videos ?? []).map((v) => v.trim()).filter(Boolean);
   const others = pickOthers(all, project);
 
   type Fact = { label: string; value: ReactNode };
@@ -36,9 +39,10 @@ export function ProjectView({ project, catalog, all }: { project: ProjectDetail;
     project.object ? { label: "Объект", value: project.object } : null,
     tags.length > 0 ? { label: "Услуги", value: <ServiceFact tags={tags} /> } : null,
     brands.length > 0 ? { label: "Бренды", value: <BrandLinks brands={brands} /> } : null,
+    productLabels.length > 0 ? { label: "Продукция", value: <ProductFact tags={productLabels} /> } : null,
     products.length > 0
       ? {
-          label: "Продукция",
+          label: productLabels.length > 0 ? "Из каталога" : "Продукция",
           value: (
             <a href="#products" className="link-hover underline decoration-[#B3BAC7] underline-offset-[3px] hover:decoration-black">
               {countLabel(products.length, ["позиция", "позиции", "позиций"])} из каталога
@@ -86,12 +90,10 @@ export function ProjectView({ project, catalog, all }: { project: ProjectDetail;
               <p className="mt-[20px] text-[15px] leading-[24px] text-muted">Подробное описание проекта готовится.</p>
             )}
 
-            {video ? (
+            {videos.length > 0 ? (
               <section className="mt-[40px] md:mt-[56px]">
                 <SectionHeading>Видео</SectionHeading>
-                <div className="mt-[20px]">
-                  <ProjectVideo url={video} title={project.title} />
-                </div>
+                <VideoList urls={videos} title={project.title} className="mt-[20px]" />
               </section>
             ) : null}
 
@@ -99,7 +101,7 @@ export function ProjectView({ project, catalog, all }: { project: ProjectDetail;
               <section className="mt-[40px] md:mt-[56px]">
                 <SectionHeading>Фото с объекта</SectionHeading>
                 <div className="mt-[20px]">
-                  <PhotoGrid photos={photos} title={project.title} />
+                  <PhotoGallery photos={photos} title={project.title} />
                 </div>
               </section>
             ) : null}

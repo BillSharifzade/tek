@@ -9,6 +9,8 @@ import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { Prose } from "@/components/content/Prose";
 import { CtaBand } from "@/components/content/CtaBand";
 import { NewsRow, NewsTags } from "@/components/content/NewsCard";
+import { PhotoGallery } from "@/components/content/PhotoGallery";
+import { VideoList } from "@/components/content/Videos";
 import { IconArrowSmall } from "@/components/content/icons";
 import { newsCover, newsTags } from "@/components/content/news";
 import type { ContentPaged, NewsEntry } from "@/components/content/types";
@@ -33,6 +35,10 @@ export default async function NewsArticlePage({ params }: { params: Params }) {
   // в CMS первый абзац тела часто повторяет анонс — тогда лид не выводим
   const plainBody = (item.body ?? "").replace(/<[^>]+>/g, " ");
   const showLead = Boolean(item.excerpt) && !plainBody.includes(item.excerpt.trim());
+  // доработки R6: галерея и видео (YouTube) под текстом
+  const photos = (item.photos ?? []).filter(Boolean);
+  const videos = (item.videos ?? []).map((v) => v.trim()).filter(Boolean);
+  const heading = "text-[22px] font-bold leading-[28px] text-black md:text-[26px] md:leading-[30px]";
 
   return (
     <div className="container-page pb-[64px] md:pb-[100px]">
@@ -56,6 +62,22 @@ export default async function NewsArticlePage({ params }: { params: Params }) {
           </div>
 
           {item.body ? <Prose html={item.body} className="mt-[32px]" /> : null}
+
+          {videos.length > 0 ? (
+            <section className="mt-[40px] md:mt-[48px]">
+              <h2 className={heading}>Видео</h2>
+              <VideoList urls={videos} title={item.title} className="mt-[20px]" />
+            </section>
+          ) : null}
+
+          {photos.length > 0 ? (
+            <section className="mt-[40px] md:mt-[48px]">
+              <h2 className={heading}>Фотогалерея</h2>
+              <div className="mt-[20px]">
+                <PhotoGallery photos={photos} title={item.title} />
+              </div>
+            </section>
+          ) : null}
 
           <Link href="/news" className="mt-[40px] inline-flex items-center gap-[6px] text-[14px] leading-[20px] text-g333 underline underline-offset-[3px] transition-colors hover:text-black">
             <IconArrowSmall className="size-[11px] rotate-180" />

@@ -38,6 +38,10 @@ export interface NewsEntry {
   image_url?: string | null;
   body?: string | null;
   tags?: string[] | null;
+  /** галерея под текстом новости */
+  photos?: string[] | null;
+  /** ссылки на видео (YouTube — встраивается плеером) */
+  videos?: string[] | null;
 }
 
 export interface CmsPage {

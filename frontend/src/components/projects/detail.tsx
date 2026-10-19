@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import type { ReactNode } from "react";
-import { ProjectCard, ProjectTags } from "@/components/content/ProjectCard";
+import { ProjectCard, ProjectTags, projectProductHref } from "@/components/content/ProjectCard";
 import { brandLogo } from "@/components/content/brands";
 import { ImageBox } from "@/components/ui/ImageBox";
 import { cn } from "@/lib/cn";
@@ -45,6 +45,11 @@ export function FactList({ items }: { items: { label: string; value: ReactNode }
 
 export function ServiceFact({ tags }: { tags: string[] }) {
   return <ProjectTags tags={tags} tone="white" className="-my-[1px] font-normal" />;
+}
+
+/** Продукция проекта — пилюли как у услуг, ведут на фильтр «Продукция». */
+export function ProductFact({ tags }: { tags: string[] }) {
+  return <ProjectTags tags={tags} tagHref={projectProductHref} tone="white" label="Продукция" className="-my-[1px] font-normal" />;
 }
 
 export function BrandLinks({ brands }: { brands: BrandLite[] }) {
@@ -115,62 +120,6 @@ export function BrandTiles({ brands }: { brands: BrandLite[] }) {
           </li>
         );
       })}
-    </ul>
-  );
-}
-
-// ── Видео ───────────────────────────────────────────────────────────────────────────────────
-
-export function youtubeId(url: string): string | null {
-  try {
-    const u = new URL(url);
-    const host = u.hostname.replace(/^www\.|^m\./, "");
-    if (host === "youtu.be") return u.pathname.slice(1).split("/")[0] || null;
-    if (host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com")) {
-      if (u.searchParams.get("v")) return u.searchParams.get("v");
-      const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]{6,})/);
-      return m ? m[1] : null;
-    }
-  } catch {
-    /* not a URL */
-  }
-  return null;
-}
-
-export function ProjectVideo({ url, title }: { url: string; title: string }) {
-  const id = youtubeId(url);
-  if (!id) {
-    return (
-      <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex h-[54px] items-center rounded-[7px] bg-brand px-[24px] text-[16px] font-medium leading-[24px] transition-colors hover:bg-brand-hover">
-        Смотреть видео
-      </a>
-    );
-  }
-  return (
-    <div className="relative aspect-video w-full overflow-hidden rounded-[10px] bg-black">
-      <iframe
-        src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0`}
-        title={`Видео: ${title}`}
-        loading="lazy"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-        referrerPolicy="strict-origin-when-cross-origin"
-        allowFullScreen
-        className="absolute inset-0 h-full w-full border-0"
-      />
-    </div>
-  );
-}
-
-export function PhotoGrid({ photos, title }: { photos: string[]; title: string }) {
-  return (
-    <ul className="grid grid-cols-2 gap-[12px] md:grid-cols-3 md:gap-[20px]">
-      {photos.map((src, i) => (
-        <li key={src}>
-          <a href={src} target="_blank" rel="noopener noreferrer" className="block h-[140px] overflow-hidden rounded-[10px] transition-opacity hover:opacity-90 md:h-[200px]">
-            <ImageBox src={src} alt={`${title} — фото ${i + 1}`} fit="cover" sizes="(max-width: 768px) 50vw, 280px" className="h-full w-full" rounded="rounded-none" />
-          </a>
-        </li>
-      ))}
     </ul>
   );
 }

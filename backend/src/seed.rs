@@ -1262,6 +1262,18 @@ pub async fn enrich(pool: &PgPool) -> anyhow::Result<()> {
         )
         .execute(&mut *tx)
         .await?;
+        // продукция проекта (фильтр «Продукция») — разделы каталога применённых товаров, дальше правится в панели
+        sqlx::query(
+            r#"UPDATE projects p SET product_tags = t.tags
+               FROM (SELECT x.project_id, array_agg(x.name ORDER BY x.sort, x.id) AS tags FROM (
+                       SELECT DISTINCT pp.project_id, tc.id, tc.name, tc.sort
+                       FROM project_products pp JOIN products pr ON pr.id = pp.product_id
+                       JOIN categories c ON c.id = pr.category_id JOIN categories tc ON tc.path = split_part(c.path, '/', 1)
+                     ) x GROUP BY x.project_id) t
+               WHERE t.project_id = p.id AND cardinality(p.product_tags) = 0"#,
+        )
+        .execute(&mut *tx)
+        .await?;
     }
 
     group_variants(&mut tx).await?;
