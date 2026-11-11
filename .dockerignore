@@ -1,6 +1,7 @@
 # контекст сборки образов (deploy/*.Dockerfile) — только исходники
 .git
 .figma
+tek-app-prototype
 **/node_modules
 **/.next
 frontend/out

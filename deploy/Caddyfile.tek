@@ -2,6 +2,17 @@
 # Контейнеры tek-api / tek-web должны быть в одной docker-сети с Caddy (см. deploy/edge-network.override.yml),
 # либо замените адреса на 127.0.0.1:18181 / 127.0.0.1:13010 для Caddy на хосте.
 
+	# демо-прототип мобильного приложения (deploy/mobile-prototype.override.yml): /tek/mobile/... → tek-mobile:80/...
+	@tek_mobile_bare path /tek/mobile
+	handle @tek_mobile_bare {
+		redir * /tek/mobile/ 308
+	}
+	handle /tek/mobile/* {
+		uri strip_prefix /tek/mobile
+		reverse_proxy tek-mobile:80 {
+			header_up X-Forwarded-Proto https
+		}
+	}
 	# API: /tek/api/v1/... → tek-api:8181/api/v1/...
 	handle /tek/api/* {
 		uri strip_prefix /tek

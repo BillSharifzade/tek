@@ -1,0 +1,69 @@
+/* Page shell: device frame on desktop, full screen on phones. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: #E8EAEE; color: #17181A; overscroll-behavior: none;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased;
+}
+.shell { min-height: 100%; display: flex; align-items: center; justify-content: center; gap: 56px; padding: 20px 32px; }
+
+/* Info panel */
+.shell-info { flex: 0 0 340px; max-width: 340px; }
+.shell-logo { height: 44px; width: auto; display: block; }
+.shell-info h1 { margin: 20px 0 10px; font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; }
+.shell-info .lead { margin: 0 0 20px; font-size: 15px; line-height: 22px; color: #44464C; }
+.os-switch { display: inline-flex; padding: 4px; gap: 2px; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.os-switch button { height: 40px; padding: 0 18px; border: 0; border-radius: 20px; background: transparent; font: 600 14px/1 Inter, system-ui, sans-serif; color: #44464C; cursor: pointer; }
+.os-switch button[aria-pressed=true] { background: #17181A; color: #fff; }
+.os-switch button:focus-visible { outline: 2px solid #1A73E8; outline-offset: 2px; }
+.tips { margin: 24px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.tips li { display: flex; gap: 10px; font-size: 14px; line-height: 20px; color: #2B2D31; }
+.tips li::before { content: ''; flex: 0 0 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: #FFCC33; box-shadow: 0 0 0 1px rgba(0,0,0,.06); }
+.qr { display: flex; align-items: center; gap: 14px; margin-top: 24px; padding: 12px; border-radius: 20px; background: #fff; }
+.qr[hidden] { display: none; }
+#qr { flex: 0 0 96px; width: 96px; height: 96px; }
+#qr svg { display: block; width: 100%; height: 100%; }
+.qr-t { min-width: 0; font-size: 13px; line-height: 18px; color: #44464C; }
+.qr-t b { display: block; margin-bottom: 2px; font-size: 14px; color: #17181A; }
+#qr-url { display: block; margin-top: 4px; font-size: 12px; color: #6A6C72; word-break: break-all; }
+.note { margin: 18px 0 0; font-size: 12px; line-height: 17px; color: #6A6C72; }
+
+/* Device frame */
+.device-wrap { --scale: 1; position: relative; flex: 0 0 auto; }
+.device { position: absolute; top: 0; left: 0; transform: scale(var(--scale)); transform-origin: 0 0; padding: 12px; background: #0E0E10; box-shadow: 0 0 0 2px #2A2A2E, 0 40px 80px -20px rgba(20,22,30,.45), 0 12px 30px rgba(20,22,30,.18); }
+html[data-os=ios] .device { border-radius: 64px; }
+html[data-os=android] .device { border-radius: 46px; padding: 10px; }
+.device-screen { position: relative; width: 390px; height: 844px; overflow: hidden; isolation: isolate; background: #fff; --sat: 54px; --sab: 34px; }
+html[data-os=ios] .device-screen { border-radius: 52px; }
+html[data-os=android] .device-screen { border-radius: 36px; --sat: 38px; --sab: 18px; }
+
+/* Status bar (frame only) */
+.sbar { position: absolute; z-index: 100; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; pointer-events: none; color: #000; }
+.sbar svg { display: block; }
+.sbar-r { display: flex; align-items: center; gap: 6px; }
+.sb-ios { height: 54px; padding: 4px 32px 0 50px; font: 600 16px/1 -apple-system, "SF Pro Text", Inter, sans-serif; letter-spacing: -.01em; }
+.island { position: absolute; left: 50%; top: 11px; width: 124px; height: 36px; margin-left: -62px; border-radius: 20px; background: #000; }
+.sb-md { height: 38px; padding: 4px 24px 0 26px; font: 500 14px/1 Roboto, sans-serif; }
+.punch { position: absolute; left: 50%; top: 11px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #000; }
+html[data-os=ios] .sb-md, html[data-os=android] .sb-ios { display: none; }
+.sbar svg { fill: currentColor; }
+.home-ind { position: absolute; z-index: 100; left: 50%; bottom: 8px; width: 136px; height: 5px; margin-left: -68px; border-radius: 3px; background: #000; pointer-events: none; }
+html[data-os=android] .home-ind { width: 108px; height: 4px; margin-left: -54px; bottom: 6px; background: rgba(0,0,0,.45); }
+
+@media (max-width: 900px) {
+  .shell { flex-direction: column; gap: 16px; padding: 16px; }
+  .shell-info { flex: 0 0 auto; max-width: 560px; text-align: center; }
+  .shell-logo { margin: 0 auto; height: 36px; }
+  .shell-info h1 { margin: 12px 0 8px; font-size: 22px; }
+  .shell-info .lead { margin-bottom: 12px; }
+  .tips, .qr, .note { display: none !important; }
+}
+
+/* Phones: the app fills the screen */
+body.full { background: #fff; }
+body.full .shell { display: block; min-height: 0; padding: 0; }
+body.full .shell-info { display: none; }
+body.full .device-wrap { position: fixed; inset: 0; width: auto !important; height: auto !important; }
+body.full .device { position: fixed; inset: 0; width: auto; height: 100vh; height: 100dvh; transform: none; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+body.full .device-screen { width: 100%; height: 100%; border-radius: 0; --sat: max(env(safe-area-inset-top), 10px); --sab: env(safe-area-inset-bottom); }
+body.full .sbar, body.full .home-ind { display: none; }

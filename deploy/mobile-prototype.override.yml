@@ -1,0 +1,38 @@
+# Временный демо-прототип мобильного приложения (папка tek-app-prototype/) по адресу <сайт>/tek/mobile/.
+# Статика раздаётся крошечным контейнером прямо из папки репозитория: после `git pull` изменения видны сразу, без сборки.
+# Подключение: добавить этот файл в COMPOSE_FILE (.env) и маршрут /tek/mobile в reverse proxy (см. deploy/Caddyfile.tek).
+# Убрать: удалить файл из COMPOSE_FILE → docker compose up -d --remove-orphans → убрать маршрут.
+services:
+  tek-mobile:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    volumes:
+      - ./tek-app-prototype:/srv:ro
+    configs:
+      - source: tek-mobile-caddyfile
+        target: /etc/caddy/Caddyfile
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    networks: [edge]
+
+configs:
+  tek-mobile-caddyfile:
+    content: |
+      {
+        admin off
+      }
+      :80 {
+        root * /srv
+        # прототип часто обновляется — браузер каждый раз сверяет версию (ETag), устаревшее не залипает
+        header Cache-Control "no-cache"
+        encode gzip
+        file_server
+      }
+
+networks:
+  edge:
+    external: true
+    name: ${EDGE_NETWORK:?имя docker-сети reverse proxy}
