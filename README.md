@@ -92,6 +92,10 @@ docker compose -f docker-compose.prod.yml -f deploy/edge-network.override.yml up
   Первый администратор — из `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
 * Наружу публикуются только `127.0.0.1:18181` (API) и `127.0.0.1:13010` (сайт) — TLS и маршруты на reverse proxy
   (пример для подпути `/tek` — `deploy/Caddyfile.tek`; сайт в подпути собирается с `BASE_PATH=/tek`).
+* Свой сервер под tec.tj — `deploy/Caddyfile.tec.tj` (Caddy на хосте, HTTPS автоматически, `BASE_PATH` пустой): www.tec.tj → tec.tj,
+  старый tectj.com → tec.tj с тем же путём (слеш в конце снимается, метки `?utm_…` сохраняются). Разделы старого сайта
+  (`/company/…`, `/our-services/…`) переводит `next.config.ts`, старые номера проектов `/projects/1414` (QR-коды в печатных
+  каталогах) — `frontend/src/components/projects/legacy.ts`: на тот же проект, без пары — на список проектов.
 * IP клиента для лимитов берётся из правого адреса заголовка `CLIENT_IP_HEADER` (по умолчанию `x-forwarded-for`, который дописывает
   reverse proxy). Пример Caddy передаёт исходный `X-Forwarded-For` внешнего балансировщика в `X-Tek-Client-Ip` — с ним задайте
   `CLIENT_IP_HEADER=x-tek-client-ip`.

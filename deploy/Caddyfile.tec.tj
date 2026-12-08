@@ -1,0 +1,42 @@
+# ТЭК на собственном сервере: tec.tj в корне домена (BASE_PATH пустой), Caddy на хосте (apt install caddy),
+# сертификаты Let's Encrypt — автоматически. Скопировать в /etc/caddy/Caddyfile → `sudo systemctl reload caddy`.
+# До запуска A-записи tec.tj, www.tec.tj, tectj.com и www.tectj.com должны указывать на этот сервер, порты 80/443 открыты.
+# Контейнеры (docker-compose.prod.yml) слушают только 127.0.0.1: API — 18181, сайт — 13010.
+# IP клиента: Caddy сам пишет X-Forwarded-For, бэкенд берёт правый адрес (CLIENT_IP_HEADER по умолчанию).
+
+tec.tj {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:18181
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:13010
+	}
+}
+
+www.tec.tj {
+	redir https://tec.tj{uri} 308
+}
+
+# Старый сайт: всё на tec.tj с тем же путём. Битрикс писал адреса со слешем в конце (/projects/1414/) —
+# слеш снимаем сразу, чтобы был один переход. Дальше разделы старого сайта (/company/, /our-services/...)
+# и старые номера проектов (QR-коды в печатных каталогах) сайт переводит сам: next.config.ts и
+# frontend/src/components/projects/legacy.ts.
+tectj.com, www.tectj.com {
+	# метки в адресе (?utm_source=...) сохраняются
+	@slash_query {
+		path_regexp slashq ^(/.+)/$
+		expression {query} != ""
+	}
+	redir @slash_query https://tec.tj{re.slashq.1}?{query} 301
+	@slash path_regexp slash ^(/.+)/$
+	redir @slash https://tec.tj{re.slash.1} 301
+	redir https://tec.tj{uri} 301
+}

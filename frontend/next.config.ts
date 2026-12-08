@@ -16,7 +16,26 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   // страница СЭС переехала в раздел «Солнечная энергетика · TEC Solar»
   async redirects() {
-    return [{ source: "/services/solnechnye-elektrostantsii", destination: "/solar", permanent: true }];
+    return [
+      { source: "/services/solnechnye-elektrostantsii", destination: "/solar", permanent: true },
+      // разделы старого сайта tectj.com (Битрикс): домен переадресуется на tec.tj с тем же путём (deploy/Caddyfile.tec.tj)
+      ...[
+        ["/company", "/about"],
+        ["/company/reviews", "/about"],
+        ["/company/certificates", "/about#certificates"],
+        ["/company/brands", "/brands"],
+        ["/company/news", "/news"],
+        ["/company/news/:id", "/news"],
+        ["/company/jobs", "/vacancies"],
+        ["/company/jobs/:id", "/vacancies"],
+        ["/our-services", "/services"],
+        ["/our-services/783", "/services/obsluzhivanie-dgu-ibp"],
+        ["/our-services/1394", "/services/obsluzhivanie-dgu-ibp"],
+        ["/our-services/784", "/services/podderzhka-v-proektirovanii"],
+        ["/our-services/:id", "/services"],
+        ["/personal/:path*", "/"],
+      ].map(([source, destination]) => ({ source, destination, permanent: true })),
+    ];
   },
   // базовые заголовки безопасности (HSTS ставит reverse proxy с TLS)
   async headers() {

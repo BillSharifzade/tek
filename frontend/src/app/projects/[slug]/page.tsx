@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { catalogClosed, safe } from "@/lib/server";
 import { fetchAllProjects, fetchBrandCatalog, fetchProject } from "@/components/projects/fetch";
 import { projectImage } from "@/components/projects/model";
 import { ProjectView } from "@/components/projects/ProjectView";
+import { legacyProjectPath } from "@/components/projects/legacy";
 
 type Params = Promise<{ slug: string }>;
 
@@ -18,6 +19,9 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
 export default async function ProjectPage({ params }: { params: Params }) {
   const { slug } = await params;
+  // старые адреса tectj.com/projects/<номер>/ (QR-коды в печатных каталогах) — на тот же проект нового сайта
+  const legacy = await legacyProjectPath(slug);
+  if (legacy) permanentRedirect(legacy);
   const [project, catalog, all] = await Promise.all([fetchProject(slug), fetchBrandCatalog(), safe(fetchAllProjects(), [])]);
   if (!project) notFound();
   // каталог закрыт (CATALOG_ENABLED=false): без блока «Применённые продукты» с ценами и ссылками на товары
