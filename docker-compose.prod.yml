@@ -53,6 +53,7 @@ services:
       FRONTEND_URL: ${SITE_URL:?задайте SITE_URL, например https://tec.tj}
       SEED_DEMO: ${SEED_DEMO:-off}
       DEMO_STAND: ${DEMO_STAND:-false}
+      SHOP_ENABLED: ${SHOP_ENABLED:-true}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       CRM_WEBHOOK_URL: ${CRM_WEBHOOK_URL:-}

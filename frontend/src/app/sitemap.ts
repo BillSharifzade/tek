@@ -9,7 +9,7 @@ interface Paged<T> {
   pages: number;
 }
 
-const STATIC = ["/", "/catalog", "/brands", "/services", "/projects", "/news", "/configurators", "/about", "/vacancies", "/contacts", "/help", "/help/delivery", "/help/payment", "/help/warranty", "/help/faq", "/support"];
+const STATIC = ["/", "/catalog", "/brands", "/services", "/solar", "/solar/solutions", "/solar/distribution", "/projects", "/news", "/configurators", "/about", "/vacancies", "/contacts", "/help", "/help/delivery", "/help/payment", "/help/warranty", "/help/faq", "/support"];
 
 async function allPages<T>(path: string, perPage: number): Promise<T[]> {
   const first = await safe(publicGet<Paged<T>>(path, { per_page: perPage, page: 1 }, 3600), { items: [], pages: 0 });
@@ -45,7 +45,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...STATIC.map((p) => at(p, p === "/" ? 1 : 0.6)),
     ...flatten(tree).map((s) => at(`/catalog/${s}`, 0.8)),
     ...products.map((p) => at(`/product/${p.slug}`, 0.7)),
-    ...services.map((s) => at(`/services/${s.slug}`, 0.6)),
+    ...services.filter((s) => s.slug !== "solnechnye-elektrostantsii").map((s) => at(`/services/${s.slug}`, 0.6)),
     ...projects.map((p) => at(`/projects/${p.slug}`, 0.5, p.date)),
     ...news.map((n) => at(`/news/${n.slug}`, 0.5, n.date)),
     ...brands.map((b) => at(`/brands/${b.slug}`, 0.5)),

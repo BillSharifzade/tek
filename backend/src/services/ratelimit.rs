@@ -29,7 +29,8 @@ const RULES: &[(Method, &str, Match, u32, u64)] = &[
     (Method::POST, "/auth/password/check", Match::Exact, 30, 600),
     (Method::POST, "/auth/password/reset", Match::Exact, 10, 600),
     (Method::PUT, "/account/password", Match::Exact, 5, 600),
-    (Method::POST, "/leads", Match::Exact, 5, 600),
+    // заявки на товары (пока магазин закрыт) — основной способ заказа: покупатель может запросить несколько позиций подряд
+    (Method::POST, "/leads", Match::Exact, 20, 600),
     (Method::POST, "/checkout", Match::Exact, 10, 600),
     (Method::POST, "/cart/share", Match::Exact, 20, 600),
     (Method::POST, "/cart/coupon", Match::Exact, 20, 600),

@@ -1,5 +1,5 @@
 import type { CategoryNode, Home } from "@/lib/types";
-import { personalizedGet, publicGet, safe } from "@/lib/server";
+import { personalizedGet, publicGet, safe, siteFlags } from "@/lib/server";
 import { HomeTop } from "@/components/home/HomeTop";
 import { BrandStrip } from "@/components/home/BrandStrip";
 import { Directions } from "@/components/home/Directions";
@@ -22,20 +22,24 @@ function categoryCounts(tree: CategoryNode[]): Record<string, number> {
   return out;
 }
 
-/** Лендинг — Figma «Лендинг» 10999:2802 (контент под шапкой, y ≥ 113). */
+/**
+ * Лендинг — Figma «Лендинг» 10999:2802 (контент под шапкой, y ≥ 113).
+ * Пока интернет-магазин закрыт (SHOP_ENABLED=false): «каталог», а не «интернет-магазин», и без преимущества «Удобный личный кабинет».
+ */
 export default async function HomePage() {
-  const [home, tree] = await Promise.all([personalizedGet<Home>("/home"), safe(publicGet<CategoryNode[]>("/catalog/tree", undefined, 120), [])]);
+  const [home, tree, { shop }] = await Promise.all([personalizedGet<Home>("/home"), safe(publicGet<CategoryNode[]>("/catalog/tree", undefined, 120), []), siteFlags()]);
   const fresh = home.new_products.length > 0 ? home.new_products : home.popular_products;
+  const usp = shop ? home.usp : home.usp.filter((u) => u.icon !== "account");
 
   return (
     <>
-      <h1 className="sr-only">ТЭК — Точикэлектрокомплект: интернет-магазин электротехники в Таджикистане</h1>
+      <h1 className="sr-only">ТЭК — Точикэлектрокомплект: {shop ? "интернет-магазин" : "каталог"} электротехники в Таджикистане</h1>
 
       <HomeTop news={home.news} banners={home.banners} />
       {/* key: при другом наборе вендоров полоса начинает ротацию заново */}
       <BrandStrip key={home.brands.map((b) => b.slug).join(",")} brands={home.brands} />
-      <Directions />
-      <UspRow items={home.usp} />
+      <Directions shop={shop} />
+      <UspRow items={usp} />
       <CategoryTiles counts={categoryCounts(tree)} />
 
       {fresh.length > 0 ? (

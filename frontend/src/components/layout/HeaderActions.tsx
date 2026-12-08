@@ -9,6 +9,7 @@ import { useAuth } from "@/store/auth";
 import { IconBasket, IconBox, IconHeart, IconProfile } from "@/components/icons/figma";
 import { cn } from "@/lib/cn";
 import { MiniCart, type MiniCartTriggerState } from "./MiniCart";
+import { useShopOpen } from "./SiteFlags";
 
 /**
  * Иконки справа в шапке (Figma: Group 49–52). Ширины колонок и отступы — из макета:
@@ -61,8 +62,10 @@ function Action({
   );
 }
 
+/** Магазин закрыт (SHOP_ENABLED=false): «Заказы», «Профиль» и «Корзина» с мини-корзиной скрыты — остаются «Избранное» и «Панель» сотрудников. */
 export function HeaderActions() {
   const hydrated = useHydrated();
+  const shop = useShopOpen();
   const cartCount = useCart(selectCartCount);
   const user = useAuth((s) => s.user);
   const pathname = usePathname();
@@ -83,7 +86,7 @@ export function HeaderActions() {
         />
       ) : null}
       <Action
-        href={hydrated && user ? "/account/favorites" : "/favorites"}
+        href={shop && hydrated && user ? "/account/favorites" : "/favorites"}
         label="Избранное"
         width={72}
         iconTop={5}
@@ -91,39 +94,43 @@ export function HeaderActions() {
         active={pathname === "/account/favorites" || pathname === "/favorites"}
         className="hidden sm:block"
       />
-      <Action
-        href={user ? "/account/orders" : "/login?next=/account/orders"}
-        label="Заказы"
-        width={50}
-        iconTop={5}
-        icon={<IconBox />}
-        active={pathname.startsWith("/account/orders")}
-        className="ml-[22px] hidden sm:block"
-      />
-      <Action
-        href={user ? "/account" : "/login"}
-        label="Профиль"
-        width={60}
-        iconTop={4}
-        icon={<IconProfile />}
-        active={pathname === "/account"}
-        className="ml-[26px]"
-      />
-      <MiniCart className="ml-[23px]" disabled={pathname.startsWith("/cart")}>
-        {({ open, triggerProps }) => (
+      {shop ? (
+        <>
           <Action
-            href="/cart"
-            label="Корзина"
-            width={56}
-            iconTop={6.5}
-            icon={<IconBasket />}
-            badge={hydrated ? cartCount : 0}
-            active={pathname === "/cart"}
-            highlight={open}
-            linkProps={{ ...triggerProps, "data-minicart-trigger": true }}
+            href={user ? "/account/orders" : "/login?next=/account/orders"}
+            label="Заказы"
+            width={50}
+            iconTop={5}
+            icon={<IconBox />}
+            active={pathname.startsWith("/account/orders")}
+            className="ml-[22px] hidden sm:block"
           />
-        )}
-      </MiniCart>
+          <Action
+            href={user ? "/account" : "/login"}
+            label="Профиль"
+            width={60}
+            iconTop={4}
+            icon={<IconProfile />}
+            active={pathname === "/account"}
+            className="ml-[26px]"
+          />
+          <MiniCart className="ml-[23px]" disabled={pathname.startsWith("/cart")}>
+            {({ open, triggerProps }) => (
+              <Action
+                href="/cart"
+                label="Корзина"
+                width={56}
+                iconTop={6.5}
+                icon={<IconBasket />}
+                badge={hydrated ? cartCount : 0}
+                active={pathname === "/cart"}
+                highlight={open}
+                linkProps={{ ...triggerProps, "data-minicart-trigger": true }}
+              />
+            )}
+          </MiniCart>
+        </>
+      ) : null}
     </nav>
   );
 }

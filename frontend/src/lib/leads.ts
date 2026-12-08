@@ -3,7 +3,8 @@
 import { ApiError } from "./api";
 import { client } from "./client";
 
-export type LeadKind = "service" | "feedback" | "question" | "project" | "consultation";
+/** product — заявка на товар, пока интернет-магазин закрыт (вместо корзины) */
+export type LeadKind = "service" | "feedback" | "question" | "project" | "consultation" | "product";
 
 export interface LeadInput {
   kind: LeadKind;

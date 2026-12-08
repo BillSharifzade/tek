@@ -52,6 +52,7 @@ req GET '/content/projects?per_page=1' >/dev/null; PSLUG=$(jqv "['items'][0]['sl
 check "GET /content/projects/{slug}"      200 "$(req GET "/content/projects/$PSLUG")"
 check "POST /leads invalid phone"         422 "$(req POST /leads '{"name":"Smoke","phone":"12"}')"
 check "POST /leads"                       201 "$(req POST /leads '{"kind":"feedback","name":"Smoke test","phone":"+992 900 000 000","note":"smoke"}')"
+check "POST /leads kind=product"          201 "$(req POST /leads '{"kind":"product","name":"Smoke test","phone":"+992900000000","note":"Товар: smoke\nКод: 0\nКоличество: 1 шт","page":"/product/smoke"}')"
 check "GET /documents/1/download"         200 "$(req GET /documents/1/download)"
 check "GET /checkout/options"             200 "$(req GET /checkout/options)"
 
@@ -450,6 +451,8 @@ rm -rf "$(dirname "$DOCF")" "$(dirname "$IMG")"; rm -f "$CSV"
 
 echo "== content admin: news, projects, vacancies, stores =="
 check "GET /content/site"                   200 "$(req GET /content/site)"
+# SHOP_ENABLED: смоук гоняется на открытом магазине (закрытый отвечает 403 shop_closed на корзину / чекаут / регистрацию)
+check "content/site: shop open"             True "$(jqv "['shop'] is True and d['online_payment'] in (True, False)")"
 check "GET /content/vacancies"              True "$(req GET /content/vacancies >/dev/null; jqv " is not None and len(d) >= 1 and all('blocks' in v for v in d)")"
 check "GET /admin/news as client -> 403"    403 "$(req GET /admin/news '' -H "$AUTHV")"
 check "POST /admin/news"                    201 "$(req POST /admin/news '{"title":"Смоук новость '"$RND"'","excerpt":"анонс","body_text":"Текст **важно**\n\n- пункт\n\n<script>alert(1)</script>","tags":["Смоук"],"photos":["/figma/project-1.webp"," ","/figma/project-2.webp"],"videos":["https://youtu.be/dQw4w9WgXcQ","https://youtu.be/dQw4w9WgXcQ",""]}' -H "$MANAGER")"

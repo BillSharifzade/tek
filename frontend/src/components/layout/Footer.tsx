@@ -30,7 +30,7 @@ const CUSTOMERS = [
 
 const SERVICES = [
   { href: "/services/obsluzhivanie-dgu-ibp", label: "Сервис центр ДГУ" },
-  { href: "/services/solnechnye-elektrostantsii", label: "Солнечные электростанции" },
+  { href: "/solar", label: "Солнечная энергетика" },
   { href: "/support", label: "Для проектировщиков" },
   { href: "/services", label: "Все услуги" },
 ];

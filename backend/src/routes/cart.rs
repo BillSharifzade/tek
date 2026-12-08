@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::{
-    auth::{AuthUser, CartIdentity},
+    auth::{AuthUser, CartIdentity, ShopOpen},
     error::{AppError, AppResult},
     models::{CartJson, CartRow},
     services::{
@@ -59,7 +59,7 @@ struct AddItem {
     qty: Option<Decimal>,
 }
 
-async fn post_item(State(state): State<AppState>, id: CartIdentity, Json(body): Json<AddItem>) -> AppResult<Json<CartJson>> {
+async fn post_item(State(state): State<AppState>, _shop: ShopOpen, id: CartIdentity, Json(body): Json<AddItem>) -> AppResult<Json<CartJson>> {
     let cart = cart::resolve_cart(&state, &id, true).await?.expect("created");
     add_item(&state, cart.id, body.product_id, body.qty.unwrap_or(Decimal::ONE)).await?;
     respond(&state, &id, &cart).await
@@ -71,7 +71,7 @@ struct PatchItem {
     selected: Option<bool>,
 }
 
-async fn patch_item(State(state): State<AppState>, id: CartIdentity, Path(item_id): Path<Uuid>, Json(body): Json<PatchItem>) -> AppResult<Json<CartJson>> {
+async fn patch_item(State(state): State<AppState>, _shop: ShopOpen, id: CartIdentity, Path(item_id): Path<Uuid>, Json(body): Json<PatchItem>) -> AppResult<Json<CartJson>> {
     let cart = cart::resolve_cart(&state, &id, true).await?.expect("created");
     let row: Option<(Uuid, Decimal, String, String, Option<Decimal>)> = sqlx::query_as(
         "SELECT ci.product_id, (SELECT COALESCE(SUM(qty),0) FROM stock s WHERE s.product_id = ci.product_id), p.unit, p.name, p.pack_qty FROM cart_items ci JOIN products p ON p.id = ci.product_id WHERE ci.id = $1 AND ci.cart_id = $2",
@@ -96,13 +96,13 @@ async fn patch_item(State(state): State<AppState>, id: CartIdentity, Path(item_i
     respond(&state, &id, &cart).await
 }
 
-async fn delete_item(State(state): State<AppState>, id: CartIdentity, Path(item_id): Path<Uuid>) -> AppResult<Json<CartJson>> {
+async fn delete_item(State(state): State<AppState>, _shop: ShopOpen, id: CartIdentity, Path(item_id): Path<Uuid>) -> AppResult<Json<CartJson>> {
     let cart = cart::resolve_cart(&state, &id, true).await?.expect("created");
     sqlx::query("DELETE FROM cart_items WHERE id = $1 AND cart_id = $2").bind(item_id).bind(cart.id).execute(&state.pool).await?;
     respond(&state, &id, &cart).await
 }
 
-async fn delete_selected(State(state): State<AppState>, id: CartIdentity) -> AppResult<Json<CartJson>> {
+async fn delete_selected(State(state): State<AppState>, _shop: ShopOpen, id: CartIdentity) -> AppResult<Json<CartJson>> {
     let cart = cart::resolve_cart(&state, &id, true).await?.expect("created");
     sqlx::query("DELETE FROM cart_items WHERE cart_id = $1 AND selected").bind(cart.id).execute(&state.pool).await?;
     respond(&state, &id, &cart).await
@@ -113,13 +113,13 @@ struct SelectAll {
     selected: bool,
 }
 
-async fn select_all(State(state): State<AppState>, id: CartIdentity, Json(body): Json<SelectAll>) -> AppResult<Json<CartJson>> {
+async fn select_all(State(state): State<AppState>, _shop: ShopOpen, id: CartIdentity, Json(body): Json<SelectAll>) -> AppResult<Json<CartJson>> {
     let cart = cart::resolve_cart(&state, &id, true).await?.expect("created");
     sqlx::query("UPDATE cart_items SET selected = $2 WHERE cart_id = $1").bind(cart.id).bind(body.selected).execute(&state.pool).await?;
     respond(&state, &id, &cart).await
 }
 
-async fn clear(State(state): State<AppState>, id: CartIdentity) -> AppResult<Json<CartJson>> {
+async fn clear(State(state): State<AppState>, _shop: ShopOpen, id: CartIdentity) -> AppResult<Json<CartJson>> {
     let cart = cart::resolve_cart(&state, &id, true).await?.expect("created");
     sqlx::query("DELETE FROM cart_items WHERE cart_id = $1").bind(cart.id).execute(&state.pool).await?;
     sqlx::query("UPDATE carts SET coupon_code = NULL WHERE id = $1").bind(cart.id).execute(&state.pool).await?;
@@ -131,7 +131,7 @@ struct CouponInput {
     code: String,
 }
 
-async fn apply_coupon(State(state): State<AppState>, id: CartIdentity, Json(body): Json<CouponInput>) -> AppResult<Json<CartJson>> {
+async fn apply_coupon(State(state): State<AppState>, _shop: ShopOpen, id: CartIdentity, Json(body): Json<CouponInput>) -> AppResult<Json<CartJson>> {
     let cart = cart::resolve_cart(&state, &id, true).await?.expect("created");
     let code = body.code.trim().to_uppercase();
     let Some(coupon) = cart::load_coupon(&state.pool, &code).await? else {
@@ -147,7 +147,7 @@ async fn apply_coupon(State(state): State<AppState>, id: CartIdentity, Json(body
     Ok(Json(cart::view(&state, &cart, &ctx).await?))
 }
 
-async fn remove_coupon(State(state): State<AppState>, id: CartIdentity) -> AppResult<Json<CartJson>> {
+async fn remove_coupon(State(state): State<AppState>, _shop: ShopOpen, id: CartIdentity) -> AppResult<Json<CartJson>> {
     let cart = cart::resolve_cart(&state, &id, true).await?.expect("created");
     sqlx::query("UPDATE carts SET coupon_code = NULL, updated_at = now() WHERE id = $1").bind(cart.id).execute(&state.pool).await?;
     let cart = cart::cart_by_id(&state.pool, cart.id).await?;
@@ -155,7 +155,7 @@ async fn remove_coupon(State(state): State<AppState>, id: CartIdentity) -> AppRe
 }
 
 /// Merge the guest cart (X-Cart-Token) into the authenticated user's cart.
-async fn merge(State(state): State<AppState>, AuthUser(user): AuthUser, id: CartIdentity) -> AppResult<Json<CartJson>> {
+async fn merge(State(state): State<AppState>, _shop: ShopOpen, AuthUser(user): AuthUser, id: CartIdentity) -> AppResult<Json<CartJson>> {
     let user_identity = CartIdentity { user: Some(user.clone()), token: None };
     let target = cart::resolve_cart(&state, &user_identity, true).await?.expect("created");
     if let Some(token) = id.token {
@@ -187,7 +187,7 @@ async fn merge(State(state): State<AppState>, AuthUser(user): AuthUser, id: Cart
     respond(&state, &user_identity, &cart).await
 }
 
-async fn export_xlsx(State(state): State<AppState>, id: CartIdentity) -> AppResult<Response> {
+async fn export_xlsx(State(state): State<AppState>, _shop: ShopOpen, id: CartIdentity) -> AppResult<Response> {
     let cart = cart::resolve_cart(&state, &id, true).await?.expect("created");
     let ctx = ctx_for(&state, &id).await?;
     let view = cart::view(&state, &cart, &ctx).await?;
@@ -220,7 +220,7 @@ fn snapshot_items(view: &CartJson) -> Value {
     json!(view.items.iter().map(|i| json!({ "product_id": i.product.id, "qty": i.qty })).collect::<Vec<_>>())
 }
 
-async fn share(State(state): State<AppState>, id: CartIdentity) -> AppResult<(StatusCode, Json<Value>)> {
+async fn share(State(state): State<AppState>, _shop: ShopOpen, id: CartIdentity) -> AppResult<(StatusCode, Json<Value>)> {
     let cart = cart::resolve_cart(&state, &id, true).await?.expect("created");
     let ctx = ctx_for(&state, &id).await?;
     let view = cart::view(&state, &cart, &ctx).await?;
@@ -275,7 +275,7 @@ async fn shared(State(state): State<AppState>, id: CartIdentity, Path(token): Pa
     })))
 }
 
-async fn apply_shared(State(state): State<AppState>, id: CartIdentity, Path(token): Path<Uuid>) -> AppResult<Json<CartJson>> {
+async fn apply_shared(State(state): State<AppState>, _shop: ShopOpen, id: CartIdentity, Path(token): Path<Uuid>) -> AppResult<Json<CartJson>> {
     let snap = load_share(&state, token).await?;
     let cart = cart::resolve_cart(&state, &id, true).await?.expect("created");
     for s in snap {
@@ -305,7 +305,7 @@ struct EstimateInput {
     name: Option<String>,
 }
 
-async fn save_estimate(State(state): State<AppState>, AuthUser(user): AuthUser, Json(body): Json<EstimateInput>) -> AppResult<(StatusCode, Json<Value>)> {
+async fn save_estimate(State(state): State<AppState>, _shop: ShopOpen, AuthUser(user): AuthUser, Json(body): Json<EstimateInput>) -> AppResult<(StatusCode, Json<Value>)> {
     let id = CartIdentity { user: Some(user.clone()), token: None };
     let cart = cart::resolve_cart(&state, &id, true).await?.expect("created");
     let ctx = ctx_for(&state, &id).await?;

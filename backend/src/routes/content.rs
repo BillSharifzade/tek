@@ -214,8 +214,10 @@ async fn vacancies(State(state): State<AppState>, headers: HeaderMap) -> AppResu
 
 /// Настройки витрины, от которых зависят тексты сайта: пока эквайринг Алиф / ДС не подключён (`online_payment = false`),
 /// подвал, «Оплата» и FAQ не обещают онлайн-оплату — в чекауте эти способы показаны неактивными («скоро»).
+/// `shop = false` (SHOP_ENABLED=false) — интернет-магазин закрыт: сайт прячет корзину, заказы и кабинет покупателя,
+/// вместо «В корзину» — заявка менеджеру (`POST /leads`, kind `product`).
 async fn site(State(state): State<AppState>) -> Json<Value> {
-    Json(json!({ "online_payment": state.cfg.online_payment() }))
+    Json(json!({ "online_payment": state.cfg.online_payment(), "shop": state.cfg.shop_enabled }))
 }
 
 // ---------- leads (формы «Оставить заявку», обратная связь) ----------
@@ -245,7 +247,8 @@ async fn post_lead(State(state): State<AppState>, OptionalUser(user): OptionalUs
         return Err(AppError::unprocessable("phone_invalid", "Укажите телефон"));
     }
     let kind = match b.kind.as_deref() {
-        Some(k @ ("service" | "feedback" | "question" | "project" | "consultation")) => k.to_string(),
+        // product — «Запросить» / «Оставить заявку» на товар, пока интернет-магазин закрыт (SHOP_ENABLED=false)
+        Some(k @ ("service" | "feedback" | "question" | "project" | "consultation" | "product")) => k.to_string(),
         _ => "feedback".to_string(),
     };
     let email = b.email.as_deref().map(|e| clip(e, 160)).filter(|e| !e.is_empty());

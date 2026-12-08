@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { publicGet, safe } from "@/lib/server";
+import { publicGet, safe, siteFlags } from "@/lib/server";
 import { SITE } from "@/lib/site";
 import { phoneHref } from "@/lib/format";
 import { IconPin } from "@/components/icons/figma";
@@ -38,9 +38,10 @@ const socials = [
 ];
 
 export default async function ContactsPage() {
-  const [page, stores] = await Promise.all([
+  const [page, stores, { shop }] = await Promise.all([
     safe(publicGet<CmsPage>("/content/pages/contacts", undefined, 300), null),
     safe(publicGet<StoreItem[]>("/content/stores", undefined, 300), [] as StoreItem[]),
+    siteFlags(),
   ]);
 
   return (
@@ -159,11 +160,24 @@ export default async function ContactsPage() {
             ))}
           </dl>
           <div className="mt-[18px] rounded-[7px] bg-[#F4EFFE] px-[20px] py-[14px] text-[14px] leading-[22px] text-[#313033]">
-            Для юридических лиц: счёт на оплату и закрывающие документы — в{" "}
-            <Link href="/account/documents" className="font-semibold underline underline-offset-2 hover:text-black">
-              личном кабинете
-            </Link>
-            .
+            {shop ? (
+              <>
+                Для юридических лиц: счёт на оплату и закрывающие документы — в{" "}
+                <Link href="/account/documents" className="font-semibold underline underline-offset-2 hover:text-black">
+                  личном кабинете
+                </Link>
+                .
+              </>
+            ) : (
+              // магазин закрыт — кабинета нет: документы через отдел продаж
+              <>
+                Для юридических лиц: счёт на оплату и закрывающие документы — в отделе продаж,{" "}
+                <a href={`mailto:${SITE.salesEmail}`} className="font-semibold underline underline-offset-2 hover:text-black">
+                  {SITE.salesEmail}
+                </a>
+                .
+              </>
+            )}
           </div>
         </aside>
       </section>

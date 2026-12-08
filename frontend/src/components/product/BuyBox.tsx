@@ -10,6 +10,8 @@ import { Stepper } from "@/components/ui/Stepper";
 import { FavoriteButton } from "./FavoriteButton";
 import { priceLabel } from "./ProductCard";
 import { useBuy } from "./BuyContext";
+import { requestProduct } from "./ProductRequest";
+import { useShopOpen } from "@/components/layout/SiteFlags";
 import { IconCashback, IconCheckCircle, IconClock, IconDelivery, IconFire } from "./icons";
 
 /** «90,00 с.» → «90 с.» (как в макете «выгода 90 с.») */
@@ -59,9 +61,11 @@ export function CashbackBadge({ amount, className }: { amount: number; className
  * Состояния: обычное (8612:219), распродажа (10725:4529 — красная рамка, заголовок и цена),
  * нет в наличии (10725:4590 — прочерк, серые иконки/кнопка), в корзине (10329:332 — жёлтая обводка), с кешбэком (11249:2198).
  * Персональная скидка аккаунта — это просто его цена: без зачёркивания и «Ваша скидка» (доработки R5).
+ * Магазин закрыт (SHOP_ENABLED=false) — вместо «В корзину» жёлтая «Оставить заявку» (заявка менеджеру с количеством из степпера).
  */
 export function BuyBox({ product }: { product: Product }) {
   const hydrated = useHydrated();
+  const shop = useShopOpen();
   const city = useCity((s) => s.city);
   const { qty, setQty, step, busy, addToCart, inCartQty } = useBuy();
 
@@ -125,6 +129,14 @@ export function BuyBox({ product }: { product: Product }) {
       {oos ? (
         <button type="button" disabled className="mt-[11px] flex h-[42px] w-full items-center justify-center rounded-[7px] bg-surface text-[14px] font-medium leading-[24px] text-black">
           Нет в наличии
+        </button>
+      ) : !shop ? (
+        <button
+          type="button"
+          onClick={() => requestProduct({ slug: product.slug, name: product.name, code: product.code, qty, unit: product.unit })}
+          className="mt-[11px] flex h-[42px] w-full items-center justify-center rounded-[7px] bg-brand text-[14px] font-medium leading-[24px] text-black transition-colors hover:bg-brand-hover"
+        >
+          Оставить заявку
         </button>
       ) : inCartQty > 0 ? (
         <Link

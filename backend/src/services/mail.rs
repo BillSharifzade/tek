@@ -492,6 +492,7 @@ pub fn lead_kind_label(kind: &str) -> &'static str {
         "question" => "вопрос",
         "project" => "проект",
         "consultation" => "консультация",
+        "product" => "запрос по товару",
         _ => "обратная связь",
     }
 }

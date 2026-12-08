@@ -27,13 +27,22 @@ Pricing rule (applies everywhere a price is shown; revision R5):
 
 * **Errors** — always `{ "error": { code, message, details } }`, including framework rejections (bad JSON → 400/422, unknown route → 404).
 * **Rate limits** (per client IP, 429 + `Retry-After`): login 10/min, register 5/10 min, refresh 60/min, password change 5/10 min,
-  leads 5/10 min, checkout 10/10 min, cart share 20/10 min, coupon 20/10 min, reviews/questions 10/10 min each, `/payments/*` 30/min.
+  leads 20/10 min, checkout 10/10 min, cart share 20/10 min, coupon 20/10 min, reviews/questions 10/10 min each, `/payments/*` 30/min.
   Outside production requests from 127.0.0.1 / ::1 are not limited (smoke/e2e).
 * **Quantities** — positive; whole numbers for non-metre units; multiples of `pack_qty` when set (`invalid_qty` / `invalid_pack`).
 * **Stock** is reserved at checkout (row-locked per store, pickup store first) and returned on cancel / order edit.
 * **Checkout** locks the cart: a repeated submit of the same cart, or a cart changed in another tab (items, quantities, selection,
   coupon) after it was priced, gets 409 `cart_changed` instead of a duplicate / stale order.
 * **Delivery** — courier `price` (30 с.) is free from `free_from` (1000 с.) of the goods total; pickup is free.
+* **Shop closed** (`SHOP_ENABLED=false`; `GET /content/site` → `shop:false`) — the catalog, prices, search, login / password reset,
+  favorites, reviews, leads and the whole admin panel keep working; everything that buys or registers answers 403 `shop_closed`
+  («Интернет-магазин временно не принимает заказы. Оставьте заявку на сайте или позвоните +992 446 20 60 60»):
+  `POST /checkout`, `POST /auth/register`, every cart mutation (`POST /cart/items`, `PATCH|DELETE /cart/items/{id}`,
+  `/cart/items/delete-selected`, `/cart/select-all`, `/cart/clear`, `POST|DELETE /cart/coupon`, `/cart/merge`, `/cart/share`,
+  `/cart/shared/{token}/apply`, `/cart/estimates`), `GET /cart/export.xlsx`, `POST /account/estimates/{id}/restore` and
+  `PUT /account/orders/{number}` (order edit). `GET /cart`, `GET /cart/shared/{token}`, `GET /checkout/options`, existing orders
+  (view, cancel, invoice) and payment callbacks are unaffected. Reopen: unset `SHOP_ENABLED` (or `true`) and restart the API;
+  the site picks it up within a minute (`/content/site` is cached for 60 s).
 * **Payments** — `alif` / `dc` are `available: false` ("скоро") in production until acquiring is connected; the callback route
   is disabled there. `invoice` requires a company verified by a manager (`POST /admin/users/{id}/approve` verifies it);
   the invoice is due in 3 working days (Sat/Sun skipped) — `due_date`.
@@ -111,13 +120,13 @@ Delivery methods: `courier` (Доставка, 30.00 с., Душанбе/Худ�
 | GET | `/content/projects?page&per_page` | `{items:[{slug,title,year,date,object,service,image,excerpt, brands:[{slug,name,logo}], categories:[{slug,name}]}], total, pages}` — `categories` = разделы каталога применённых продуктов (фильтр «Продукция») |
 | GET | `/content/projects/{slug}` | `{slug,title,year,date,object,service,image,excerpt,body, brands:[{slug,name,logo}], photos:string[], video_url:string|null, products: ProductCard[] (прайсовые цены)}` |
 | GET | `/content/news?page&per_page` | `{items:[{slug,title,date,excerpt,image,tags:string[]}], total, page, pages, per_page}` ; `/content/news/{slug}` → `{..., body, tags}` |
-| POST | `/leads` | заявка с формы сайта, auth опционально. `{kind: service|feedback|question|project|consultation, name, phone, email?, note?, service?, page?}` → 201 `{id, created_at}`; 422 `name_required` / `phone_invalid` / `email_invalid`. Пишется в `leads` и ставится событие `lead.created` в outbox CRM (исполнитель — закреплённый менеджер клиента, иначе лид-менеджер) |
+| POST | `/leads` | заявка с формы сайта, auth опционально. `{kind: service|feedback|question|project|consultation|product, name, phone, email?, note?, service?, page?}` (`product` — «Запрос по товару» при закрытом магазине: в `note` товар, код и количество, в `page` — адрес товара) → 201 `{id, created_at}`; 422 `name_required` / `phone_invalid` / `email_invalid`. Пишется в `leads` и ставится событие `lead.created` в outbox CRM (исполнитель — закреплённый менеджер клиента, иначе лид-менеджер) |
 | GET | `/content/services` | `[{slug,title,short,body,image}]` ; `/content/services/{slug}` |
 | GET | `/content/pages/{slug}` | `{slug,title,body_html}` for `about`, `contacts`, `support`, `help`, `delivery`, `payment` |
 | GET | `/content/configurators` | `[{slug,name,description,url,image}]` — online configurators on dkc.ru (`url` is external; `/configurators/{slug}` on the site redirects there) |
 | GET | `/content/stores` | `[{id,city,name,address,phone,hours,delivery_hint,lat,lon}]` |
 | GET | `/content/vacancies` | `[{id (slug, anchor), dept, title, city, experience, schedule, salary, blocks:[{title, items:string[]}]}]` — active vacancies (admin panel «Вакансии») |
-| GET | `/content/site` | `{online_payment: bool}` — whether Alif / DC online payment is enabled; while it is not, the site texts (footer, «Оплата», FAQ) don't promise it |
+| GET | `/content/site` | `{online_payment: bool, shop: bool}` — `online_payment`: whether Alif / DC online payment is enabled; while it is not, the site texts (footer, «Оплата», FAQ) don't promise it. `shop`: whether the online store is open (env `SHOP_ENABLED`, default `true`); `false` → the site hides cart / orders / profile / registration, redirects `/cart`, `/checkout`, `/payment`, `/account`, `/register` to `/`, and shows «Запросить» / «Оставить заявку» (a `product` lead) instead of «В корзину» — see «Shop closed» in «Rules enforced by the API» |
 | GET | `/documents/{id}/download` | the uploaded file (Content-Disposition attachment, Cyrillic name via `filename*`), or 307 to the document's external `url`, or (demo documents without either) a generated PDF |
 | GET | `/files/{id}/{name}` | a file uploaded in the admin panel (news / project images): images and PDF inline, other types as attachment; `Cache-Control: immutable` |
 

@@ -9,16 +9,26 @@ import { useAuth } from "@/store/auth";
 import { toast } from "@/store/toast";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Input";
+import { useShopOpen } from "@/components/layout/SiteFlags";
+import { isShopPath } from "@/lib/shop";
+import type { User } from "@/lib/types";
 import { AuthAlert } from "./AuthShell";
 
-function safeNext(next: string | null): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//")) return "/account";
-  return next;
+/**
+ * Куда после входа: `next` со своего сайта, иначе — в кабинет. Магазин закрыт (SHOP_ENABLED=false) — кабинета нет:
+ * сотрудники идут в панель, покупатели — на главную (или туда, откуда пришли, если это не раздел магазина).
+ */
+function safeNext(next: string | null, user: User, shop: boolean): string {
+  const valid = !!next && next.startsWith("/") && !next.startsWith("//");
+  if (shop) return valid ? next : "/account";
+  if (valid && !isShopPath(next)) return next;
+  return user.role === "manager" || user.role === "admin" ? "/admin" : "/";
 }
 
 export function LoginForm() {
   const router = useRouter();
   const sp = useSearchParams();
+  const shop = useShopOpen();
   const login = useAuth((s) => s.login);
   const [loginValue, setLoginValue] = useState("");
   const [password, setPassword] = useState("");
@@ -37,7 +47,7 @@ export function LoginForm() {
     try {
       const user = await login(loginValue.trim(), password);
       toast.success(`Добро пожаловать, ${user.first_name || user.email}!`);
-      router.push(safeNext(sp.get("next")));
+      router.push(safeNext(sp.get("next"), user, shop));
       router.refresh();
     } catch (err) {
       if (err instanceof ApiError && err.code === "account_pending") {
@@ -77,12 +87,14 @@ export function LoginForm() {
       <Button type="submit" full loading={busy}>
         Войти
       </Button>
-      <p className="text-center text-[14px] leading-[20px] text-sub">
-        Нет аккаунта?{" "}
-        <Link href="/register" className="font-medium text-black underline decoration-line-3 underline-offset-[3px] transition-colors hover:decoration-black">
-          Зарегистрироваться
-        </Link>
-      </p>
+      {shop ? (
+        <p className="text-center text-[14px] leading-[20px] text-sub">
+          Нет аккаунта?{" "}
+          <Link href="/register" className="font-medium text-black underline decoration-line-3 underline-offset-[3px] transition-colors hover:decoration-black">
+            Зарегистрироваться
+          </Link>
+        </p>
+      ) : null}
     </form>
   );
 }

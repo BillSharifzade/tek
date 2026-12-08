@@ -245,6 +245,23 @@ pub fn admin_only() -> AppError {
     AppError::forbidden("admin_only", "Доступно только администратору")
 }
 
+pub const SHOP_CLOSED_MESSAGE: &str = "Интернет-магазин временно не принимает заказы. Оставьте заявку на сайте или позвоните +992 446 20 60 60";
+
+/// Интернет-магазин открыт (`SHOP_ENABLED`): иначе 403 `shop_closed`. Ставится первым аргументом в обработчики корзины,
+/// оформления заказа и самостоятельной регистрации — каталог, вход, заявки и панель работают и при закрытом магазине.
+pub struct ShopOpen;
+
+impl FromRequestParts<AppState> for ShopOpen {
+    type Rejection = AppError;
+    async fn from_request_parts(_parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        if state.cfg.shop_enabled {
+            Ok(ShopOpen)
+        } else {
+            Err(AppError::forbidden("shop_closed", SHOP_CLOSED_MESSAGE))
+        }
+    }
+}
+
 /// Identity used by the cart: optional user + optional guest token (`X-Cart-Token`).
 pub struct CartIdentity {
     pub user: Option<Arc<UserRow>>,

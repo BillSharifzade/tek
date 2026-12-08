@@ -6,6 +6,7 @@ import { useAuth } from "@/store/auth";
 import { ButtonLink } from "@/components/ui/Button";
 import { AccountSkeleton } from "@/components/account/AccountGuard";
 import { Card, CardTitle, btnCls, labelCls } from "@/components/account/shared";
+import { useShopOpen } from "@/components/layout/SiteFlags";
 import { isStaff } from "./shared";
 
 /**
@@ -18,6 +19,7 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
   const user = useAuth((s) => s.user);
   const hydrated = useAuth((s) => s.hydrated);
   const hydrate = useAuth((s) => s.hydrate);
+  const shop = useShopOpen();
 
   useEffect(() => {
     hydrate();
@@ -38,9 +40,11 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
           <ButtonLink href="/" className={btnCls}>
             На главную
           </ButtonLink>
-          <ButtonLink href="/account" variant="outline" className={btnCls}>
-            Личный кабинет
-          </ButtonLink>
+          {shop ? (
+            <ButtonLink href="/account" variant="outline" className={btnCls}>
+              Личный кабинет
+            </ButtonLink>
+          ) : null}
         </div>
       </Card>
     );

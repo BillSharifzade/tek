@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { MessageSquareText } from "lucide-react";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { useHydrated } from "@/lib/hooks";
@@ -10,6 +11,8 @@ import { useCart } from "@/store/cart";
 import { brandLogo } from "@/components/content/brands";
 import { IconBasket, IconCheckGreen } from "@/components/icons/figma";
 import { ImageBox } from "@/components/ui/ImageBox";
+import { requestProduct } from "@/components/product/ProductRequest";
+import { useShopOpen } from "./SiteFlags";
 import type { SuggestBrand, SuggestCategory, SuggestProduct } from "./SearchBox";
 
 // Выпадающие подсказки поиска — по референсу из «Прочие дополнительные элементы» (10522:1897, 30.09):
@@ -54,13 +57,32 @@ const quickCls = "absolute right-[4px] top-1/2 flex h-[36px] w-[44px] -translate
 /**
  * Быстрое добавление в корзину из подсказок (доработки R6, референс — Петрович): жёлтая кнопка с корзиной справа
  * в строке товара, одна упаковка. Товар уже в корзине — серая кнопка с галочкой ведёт в корзину; нет в наличии — кнопки нет.
+ * Магазин закрыт (SHOP_ENABLED=false) — та же жёлтая кнопка «Запросить»: подсказки закрываются, открывается заявка на одну упаковку.
  */
 function QuickAdd({ p, onNavigate }: { p: SuggestProduct; onNavigate: () => void }) {
   const hydrated = useHydrated();
+  const shop = useShopOpen();
   const inCart = useCart((s) => s.cart?.items.some((i) => i.product.id === p.id) ?? false);
   const add = useCart((s) => s.add);
   const [busy, setBusy] = useState(false);
   if (!p.in_stock) return null;
+  if (!shop) {
+    return (
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={`Запросить: ${p.name}`}
+        title="Запросить"
+        onClick={() => {
+          requestProduct({ slug: p.slug, name: p.name, code: p.code, qty: packStep(p), unit: p.unit });
+          onNavigate();
+        }}
+        className={cn(quickCls, "bg-brand hover:bg-brand-hover")}
+      >
+        <MessageSquareText className="size-[20px]" strokeWidth={1.8} aria-hidden />
+      </button>
+    );
+  }
   if (hydrated && inCart && !busy) {
     return (
       <Link href="/cart" tabIndex={-1} onClick={onNavigate} aria-label={`${p.name} — в корзине. Перейти в корзину`} title="В корзине — перейти в корзину" className={cn(quickCls, "bg-btn hover:bg-btn-hover")}>

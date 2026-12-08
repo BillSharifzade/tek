@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::{
-    auth::{CartIdentity, OptionalUser},
+    auth::{CartIdentity, OptionalUser, ShopOpen},
     error::{AppError, AppResult},
     models::{payment_method_label, StoreRow},
     services::{
@@ -53,7 +53,7 @@ async fn options(State(state): State<AppState>, OptionalUser(user): OptionalUser
     })))
 }
 
-async fn checkout(State(state): State<AppState>, id: CartIdentity, Json(input): Json<CheckoutInput>) -> AppResult<(StatusCode, Json<Value>)> {
+async fn checkout(State(state): State<AppState>, _shop: ShopOpen, id: CartIdentity, Json(input): Json<CheckoutInput>) -> AppResult<(StatusCode, Json<Value>)> {
     let Some(cart_row) = cart::resolve_cart(&state, &id, false).await? else {
         return Err(AppError::unprocessable("empty_cart", "Корзина пуста"));
     };

@@ -7,14 +7,18 @@ import { useCart } from "@/store/cart";
 import { useHydrated } from "@/lib/hooks";
 import { cn } from "@/lib/cn";
 import { packStep, snapQty } from "@/lib/qty";
+import { useShopOpen } from "@/components/layout/SiteFlags";
+import { requestProduct } from "./ProductRequest";
 
 /**
  * Нижняя строка карточки (Figma «Group 166», 225×32):
  * [−] 32×32 · «1000» Medium 14/12 #666 · [+] 32×32 · кнопка «В корзину» 110×32 #FFCC33 r6.
  * Серый квадрат r6 у «−» и «+» — только при наведении (в макете #F0F2F4, по палитре ТЗ #EEF0F2); при клике в поле число стирается для ручного ввода.
+ * Магазин закрыт (SHOP_ENABLED=false) — на месте «В корзину» кнопка «Запросить» того же размера: заявка менеджеру с выбранным количеством.
  */
 export function CardBuyRow({ product, className }: { product: ProductCard; className?: string }) {
   const hydrated = useHydrated();
+  const shop = useShopOpen();
   const inCart = useCart((s) => s.cart?.items.some((i) => i.product.id === product.id) ?? false);
   const add = useCart((s) => s.add);
   const step = packStep(product);
@@ -65,6 +69,15 @@ export function CardBuyRow({ product, className }: { product: ProductCard; class
       </div>
       {disabled ? (
         <span className="ml-auto flex h-[32px] w-full items-center justify-center rounded-[6px] bg-btn text-[13px] font-medium leading-[15px] text-sub sm:w-[110px]">Нет в наличии</span>
+      ) : !shop ? (
+        <button
+          type="button"
+          aria-label={`Запросить: ${product.name}`}
+          onClick={() => requestProduct({ slug: product.slug, name: product.name, code: product.code, qty: snapQty(qty, step), unit: product.unit })}
+          className="ml-auto h-[32px] w-full rounded-[6px] bg-brand text-[14px] font-medium leading-[15px] text-black transition-colors hover:bg-brand-hover sm:w-[110px]"
+        >
+          Запросить
+        </button>
       ) : hydrated && inCart && !busy ? (
         <Link
           href="/cart"

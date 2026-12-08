@@ -21,6 +21,9 @@ pub struct Config {
     pub admin_password: Option<String>,
     /// заглушки онлайн-оплаты (Алиф / ДС): callback без подписи и способы оплаты в чекауте — только вне production
     pub payments_mock: bool,
+    /// интернет-магазин открыт (SHOP_ENABLED, по умолчанию да). Выключен — каталог с ценами остаётся, а корзина, оформление
+    /// заказа и самостоятельная регистрация отвечают 403 `shop_closed`: покупатель оставляет заявку менеджеру (`POST /leads`)
+    pub shop_enabled: bool,
     /// доверять X-Forwarded-For (API за reverse proxy) — для лимитов по IP
     pub trust_proxy: bool,
     /// заголовок с IP клиента от reverse proxy (берётся правый адрес списка)
@@ -75,6 +78,7 @@ impl Config {
             admin_email: std::env::var("ADMIN_EMAIL").ok().map(|v| v.trim().to_lowercase()).filter(|v| !v.is_empty()),
             admin_password: std::env::var("ADMIN_PASSWORD").ok().filter(|v| !v.is_empty()),
             payments_mock: flag("PAYMENTS_MOCK", !production),
+            shop_enabled: flag("SHOP_ENABLED", true),
             trust_proxy: flag("TRUST_PROXY", production),
             demo_stand: flag("DEMO_STAND", false),
             client_ip_header: env_or("CLIENT_IP_HEADER", "x-forwarded-for").to_lowercase(),

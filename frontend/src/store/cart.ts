@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { ApiError } from "@/lib/api";
 import { client, rememberCartToken } from "@/lib/client";
 import type { Cart } from "@/lib/types";
+import { shopOpenNow } from "@/lib/shop";
 import { toast } from "./toast";
 
 interface CartState {
@@ -57,6 +58,11 @@ export const useCart = create<CartState>((set) => {
     loaded: false,
     setCart: apply,
     load: async () => {
+      // магазин закрыт: корзины на сайте нет — не дёргаем API (вход / выход / обновление токена тоже зовут load)
+      if (!shopOpenNow()) {
+        set({ loaded: true });
+        return null;
+      }
       set({ loading: true });
       try {
         return apply(await client.get<Cart>("/cart"));

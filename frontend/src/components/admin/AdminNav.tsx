@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { useAuth } from "@/store/auth";
 import { toast } from "@/store/toast";
 import { Breadcrumbs, type CrumbItem } from "@/components/ui/Breadcrumbs";
+import { useShopOpen } from "@/components/layout/SiteFlags";
 import { isAdmin } from "./shared";
 
 /**
@@ -79,6 +80,8 @@ export function AdminNav() {
   const logout = useAuth((s) => s.logout);
   const listRef = useRef<HTMLUListElement>(null);
   const admin = isAdmin(user);
+  // магазин закрыт (SHOP_ENABLED=false) — кабинета покупателя нет
+  const shop = useShopOpen();
 
   // на узких экранах меню — горизонтальная лента: держим активный пункт в поле зрения
   useEffect(() => {
@@ -113,11 +116,13 @@ export function AdminNav() {
               </li>
             );
           })}
-          <li className="shrink-0 border-r border-line lg:border-b lg:border-r-0">
-            <Link href="/account" className={cn(row, "text-muted hover:text-black")}>
-              Личный кабинет
-            </Link>
-          </li>
+          {shop ? (
+            <li className="shrink-0 border-r border-line lg:border-b lg:border-r-0">
+              <Link href="/account" className={cn(row, "text-muted hover:text-black")}>
+                Личный кабинет
+              </Link>
+            </li>
+          ) : null}
           <li className="shrink-0">
             <button type="button" onClick={onLogout} className={cn(row, "w-full text-muted hover:text-black lg:h-[56px]")}>
               Выйти

@@ -61,7 +61,7 @@ export const TOP_NAV: NavItem[] = [
     clickable: true,
     children: [
       { href: "/services/obsluzhivanie-dgu-ibp", label: "Сервис центр ДГУ" },
-      { href: "/services/solnechnye-elektrostantsii", label: "Солнечные электростанции под ключ" },
+      { href: "/solar", label: "Солнечная энергетика" },
       { href: "/support", label: "Для проектировщиков" },
     ],
   },

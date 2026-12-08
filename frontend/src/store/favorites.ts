@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { client } from "@/lib/client";
 import { readAuth } from "@/lib/auth-storage";
 import type { ProductCard } from "@/lib/types";
+import { shopOpenNow } from "@/lib/shop";
 import { toast } from "./toast";
 
 const KEY = "tek_favorites_v2";
@@ -80,7 +81,8 @@ export const useFavorites = create<FavState>((set, get) => ({
       else local[id] = product;
       writeLocal(local);
     }
-    if (!exists) toast.success("Добавлено в избранное", { actionLabel: "Избранное", actionHref: readAuth() ? "/account/favorites" : "/favorites" });
+    // магазин закрыт — кабинета нет: избранное и у вошедших на /favorites
+    if (!exists) toast.success("Добавлено в избранное", { actionLabel: "Избранное", actionHref: readAuth() && shopOpenNow() ? "/account/favorites" : "/favorites" });
   },
   remove: async (id) => {
     const prev = get().ids;

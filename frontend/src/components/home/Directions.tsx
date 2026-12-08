@@ -16,7 +16,7 @@ export interface DirectionTileData {
 /** Направления-услуги: на лендинге и (компактными плитками) на странице «Все услуги». */
 export const SERVICE_DIRECTIONS: Record<"solar" | "generators" | "designers", DirectionTileData> = {
   solar: {
-    href: "/services/solnechnye-elektrostantsii",
+    href: "/solar",
     title: "Солнечная энергетика",
     text: "Проектирование, комплектация и монтаж солнечных электростанций",
     textW: "xl:w-[217px]",
@@ -70,8 +70,9 @@ export function DirectionTile({ t }: { t: DirectionTileData }) {
  * Плитки направлений (Figma «Сервисы» 10999:2827, редакция 06.10): большая 458×258 + четыре 385×122, зазоры 16/14.
  * Большая: заголовок 25/33 Bold в рамке 369 (3 строки) с (30,34), описание 15/22 #333 шириной 247 с y=155, иллюстрация 131×131 (297,98).
  * Малые: заголовок 16/20 Bold с (132,23), описание 14/17 #666 с y=48, иконка 61×61 слева.
+ * `shop = false` (интернет-магазин закрыт, SHOP_ENABLED=false) — большая плитка называется «Каталог», а не «Интернет-магазин».
  */
-export function Directions() {
+export function Directions({ shop = true }: { shop?: boolean }) {
   return (
     <section className="container-page mt-10 lg:mt-[51px]" aria-label="Направления">
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:ml-px xl:mr-[-1px] xl:grid-cols-[458fr_385fr_385fr] xl:grid-rows-[122px_122px] xl:gap-x-[16px] xl:gap-y-[14px]">
@@ -86,7 +87,7 @@ export function Directions() {
               className="absolute right-[12px] top-[20px] size-[76px] sm:right-[30px] sm:top-[98px] sm:size-[131px]"
             />
             <span className="block text-[22px] font-bold leading-[29px] text-black sm:w-[369px] sm:text-[25px] sm:leading-[33px]">
-              Интернет-магазин электротехнической продукции
+              {shop ? "Интернет-магазин электротехнической продукции" : "Каталог электротехнической продукции"}
             </span>
             <span className="mt-[15px] block max-w-[247px] text-[15px] leading-[22px] text-g333 sm:mt-[22px]">
               Высококачественная электрика от известных производителей

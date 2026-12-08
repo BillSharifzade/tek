@@ -14,6 +14,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
   reactStrictMode: true,
+  // страница СЭС переехала в раздел «Солнечная энергетика · TEC Solar»
+  async redirects() {
+    return [{ source: "/services/solnechnye-elektrostantsii", destination: "/solar", permanent: true }];
+  },
   // базовые заголовки безопасности (HSTS ставит reverse proxy с TLS)
   async headers() {
     return [

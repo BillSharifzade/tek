@@ -11,6 +11,8 @@ import { Footer } from "@/components/layout/Footer";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { Toaster } from "@/components/ui/Toaster";
 import { NavProgress } from "@/components/layout/NavProgress";
+import { SiteFlagsProvider } from "@/components/layout/SiteFlags";
+import { ProductRequestDialog } from "@/components/product/ProductRequest";
 import { SITE } from "@/lib/site";
 
 // Figma tec.tj набран в Roboto (300/400/500/600/700/800) — variable font покрывает все начертания
@@ -21,15 +23,20 @@ const roboto = Roboto({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: {
-    default: "ТЭК — Точикэлектрокомплект: интернет-магазин электротехники",
-    template: "%s — ТЭК",
-  },
-  description:
-    "Кабели, кабеленесущие системы, светотехника, генераторы, щитовое оборудование. Доставка по Таджикистану за 48 часов. Персональные цены и кешбэк для электриков и закупщиков.",
-  metadataBase: new URL(SITE.url),
-};
+/** Заголовок по умолчанию: пока интернет-магазин закрыт (SHOP_ENABLED=false), сайт — каталог, а не магазин. */
+export async function generateMetadata(): Promise<Metadata> {
+  const { shop } = await siteFlags();
+  return {
+    title: {
+      default: shop ? "ТЭК — Точикэлектрокомплект: интернет-магазин электротехники" : "ТЭК — Точикэлектрокомплект: каталог электротехники",
+      template: "%s — ТЭК",
+    },
+    description: shop
+      ? "Кабели, кабеленесущие системы, светотехника, генераторы, щитовое оборудование. Доставка по Таджикистану за 48 часов. Персональные цены и кешбэк для электриков и закупщиков."
+      : "Кабели, кабеленесущие системы, светотехника, генераторы, щитовое оборудование. Доставка по Таджикистану за 48 часов. Оставьте заявку — менеджер подберёт товар и рассчитает стоимость.",
+    metadataBase: new URL(SITE.url),
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: "#ffcc33",
@@ -48,17 +55,22 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[200] focus:rounded-[6px] focus:bg-white focus:px-4 focus:py-2 focus:text-[14px] focus:text-black focus:shadow-pop">
           Перейти к содержимому
         </a>
-        <AppInit />
-        <Suspense fallback={null}>
-          <NavProgress />
-        </Suspense>
-        <Header categories={categories} />
-        <main id="main" className="flex-1">
-          {children}
-        </main>
-        <Footer onlinePayment={flags.online_payment} />
-        <MobileNav />
-        <Toaster />
+        <SiteFlagsProvider flags={flags}>
+          <AppInit />
+          <Suspense fallback={null}>
+            <NavProgress />
+          </Suspense>
+          <Header categories={categories} />
+          <main id="main" className="flex-1">
+            {children}
+          </main>
+          {/* онлайн-оплата есть только в оформлении заказа — при закрытом магазине её не обещаем */}
+          <Footer onlinePayment={flags.online_payment && flags.shop} />
+          <MobileNav />
+          {/* магазин закрыт: «Запросить» / «Оставить заявку» на товар открывают это окно */}
+          {flags.shop ? null : <ProductRequestDialog />}
+          <Toaster />
+        </SiteFlagsProvider>
       </body>
     </html>
   );

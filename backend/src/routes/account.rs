@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::{
-    auth::{self, AuthUser},
+    auth::{self, AuthUser, ShopOpen},
     error::{AppError, AppResult},
     models::{order_status_label, CompanyJson, ProductCard, UserJson},
     services::{
@@ -318,7 +318,7 @@ struct EditInput {
 }
 
 /// Изменение состава — запросом: заказ изменится после одобрения менеджером (ответ — заказ с `edit_request`).
-async fn edit_order(State(state): State<AppState>, AuthUser(user): AuthUser, Path(number): Path<String>, Json(body): Json<EditInput>) -> AppResult<Json<Value>> {
+async fn edit_order(State(state): State<AppState>, _shop: ShopOpen, AuthUser(user): AuthUser, Path(number): Path<String>, Json(body): Json<EditInput>) -> AppResult<Json<Value>> {
     let o = own_order(&state, user.id, &number).await?;
     let o = orders::request_edit(&state, &o, &user, body.items, body.comment).await?;
     Ok(Json(json!(orders::order_json(&state, &o).await?)))
@@ -459,7 +459,7 @@ async fn estimates(State(state): State<AppState>, AuthUser(user): AuthUser) -> A
     Ok(Json(rows))
 }
 
-async fn restore_estimate(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<Uuid>) -> AppResult<Json<crate::models::CartJson>> {
+async fn restore_estimate(State(state): State<AppState>, _shop: ShopOpen, AuthUser(user): AuthUser, Path(id): Path<Uuid>) -> AppResult<Json<crate::models::CartJson>> {
     let items: Option<Value> = sqlx::query_scalar("SELECT items FROM saved_estimates WHERE id = $1 AND user_id = $2").bind(id).bind(user.id).fetch_optional(&state.pool).await?;
     let Some(items) = items else { return Err(AppError::not_found("Смета не найдена")) };
     let identity = crate::auth::CartIdentity { user: Some(user.clone()), token: None };

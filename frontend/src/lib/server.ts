@@ -1,7 +1,10 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { api, ApiError, type Query } from "./api";
 import { ACCESS_COOKIE, CART_COOKIE } from "./auth-storage";
+import type { SiteFlags } from "./shop";
 
 /** Access token from the `tek_access` cookie (set by the client after login). */
 export async function getAccessToken(): Promise<string | null> {
@@ -50,11 +53,18 @@ export async function authedGet<T>(path: string, query?: Query): Promise<T | nul
 }
 
 /**
- * Настройки витрины (`GET /content/site`): `online_payment` — подключена ли онлайн-оплата Алиф / ДС.
- * Пока нет — тексты сайта её не обещают; API недоступен — считаем, что нет.
+ * Настройки витрины (`GET /content/site`): `online_payment` — подключена ли онлайн-оплата Алиф / ДС
+ * (пока нет — тексты сайта её не обещают; API недоступен — считаем, что нет); `shop` — открыт ли интернет-магазин
+ * (SHOP_ENABLED; старый API без поля и недоступный API — открыт). Кеш 60 с: переключение подхватывается за минуту.
  */
-export async function siteFlags(): Promise<{ online_payment: boolean }> {
-  return safe(publicGet<{ online_payment: boolean }>("/content/site", undefined, 300), { online_payment: false });
+export const siteFlags = cache(async (): Promise<SiteFlags> => {
+  const f = await safe(publicGet<Partial<SiteFlags>>("/content/site", undefined, 60), null);
+  return { online_payment: f?.online_payment === true, shop: f?.shop !== false };
+});
+
+/** Страницы интернет-магазина (корзина, оформление, оплата, кабинет, регистрация): при закрытом магазине — на главную. */
+export async function requireShopOpen(): Promise<void> {
+  if (!(await siteFlags()).shop) redirect("/");
 }
 
 /** Swallow 404 → null so pages can call notFound(). */

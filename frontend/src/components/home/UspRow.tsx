@@ -1,5 +1,6 @@
 import Image from "next/image";
 import type { Usp } from "@/lib/types";
+import { cn } from "@/lib/cn";
 
 /** Иконки 46×46 из Figma «Краткие факты» (редакция 06.10) — по ключу `icon` из CMS. */
 const ICONS: Record<string, string> = {
@@ -40,7 +41,8 @@ export function UspRow({ items }: { items: Usp[] }) {
   if (items.length === 0) return null;
   return (
     <section className="container-page mt-10 lg:mt-[60px]" aria-label="Преимущества">
-      <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:ml-px xl:grid-cols-[328px_332px_332px_minmax(0,1fr)] xl:gap-0">
+      {/* три пункта (без «личного кабинета», пока магазин закрыт) — на равные трети */}
+      <ul className={cn("grid grid-cols-1 gap-6 sm:grid-cols-2 xl:ml-px xl:gap-0", items.length === 3 ? "sm:grid-cols-3" : "xl:grid-cols-[328px_332px_332px_minmax(0,1fr)]")}>
         {items.slice(0, 4).map((u, i) => (
           <li key={u.title} className="flex items-start gap-[18px] xl:h-[51px]">
             <Image src={ICONS[u.icon] ?? FALLBACK[i % FALLBACK.length]} alt="" width={46} height={46} className={`size-[46px] shrink-0 ${ICON_TOP[i]}`} />

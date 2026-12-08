@@ -23,7 +23,7 @@ function methodsHtml(online: boolean): string {
 }
 
 export default async function PaymentPage() {
-  const { online_payment: online } = await siteFlags();
+  const { online_payment: online, shop } = await siteFlags();
   return (
     <section className="mt-[40px] md:mt-[56px]">
       <SectionTitle>Оплата</SectionTitle>
@@ -33,19 +33,21 @@ export default async function PaymentPage() {
           <IconUserCircle className="size-[48px] shrink-0" />
           <div>
             <h3 className="text-[16px] font-bold leading-[20px]">Для физических лиц</h3>
-            <p className="mt-[8px] text-[14px] leading-[20px] text-sub">Наличными или картой курьеру при доставке или при получении в наших магазинах.{online ? " Онлайн-оплата картой при оформлении заказа." : ""}</p>
+            <p className="mt-[8px] text-[14px] leading-[20px] text-sub">Наличными или картой курьеру при доставке или при получении в наших магазинах.{online && shop ? " Онлайн-оплата картой при оформлении заказа." : ""}</p>
           </div>
         </div>
         <div className="flex gap-[22px] rounded-[8px] bg-surface-2 px-[24px] py-[24px] md:px-[34px] md:py-[28px]">
           <IconCube className="size-[48px] shrink-0" />
           <div>
             <h3 className="text-[16px] font-bold leading-[20px]">Для юридических лиц</h3>
-            <p className="mt-[8px] text-[14px] leading-[20px] text-sub">Банковским переводом по счёту. Счёт появится в разделе «Документы» личного кабинета, срок оплаты — 3 рабочих дня.</p>
+            <p className="mt-[8px] text-[14px] leading-[20px] text-sub">
+              {shop ? "Банковским переводом по счёту. Счёт появится в разделе «Документы» личного кабинета, срок оплаты — 3 рабочих дня." : "Банковским переводом по счёту — его выставит менеджер, срок оплаты — 3 рабочих дня."}
+            </p>
           </div>
         </div>
         <div className="rounded-[8px] bg-surface-2 px-[24px] py-[24px] md:col-span-2 md:px-[34px] md:py-[28px] lg:col-span-1">
           <h3 className="text-[16px] font-bold leading-[20px]">Способы оплаты</h3>
-          <Prose html={methodsHtml(online)} className="mt-[10px] text-[14px] leading-[20px] md:text-[14px] md:leading-[20px] [&_ul]:gap-[4px] [&_ul>li]:before:top-[8px]" />
+          <Prose html={methodsHtml(online && shop)} className="mt-[10px] text-[14px] leading-[20px] md:text-[14px] md:leading-[20px] [&_ul]:gap-[4px] [&_ul>li]:before:top-[8px]" />
         </div>
       </div>
     </section>

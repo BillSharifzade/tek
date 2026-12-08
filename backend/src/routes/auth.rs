@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::{
-    auth::{self, AuthUser},
+    auth::{self, AuthUser, ShopOpen},
     error::{AppError, AppResult},
     models::{CompanyJson, ManagerJson, UserJson, UserRow},
     services::{ledger, mail, outbox},
@@ -72,7 +72,7 @@ struct RegisterInput {
     company: Option<CompanyInput>,
 }
 
-async fn register(State(state): State<AppState>, Json(body): Json<RegisterInput>) -> AppResult<Response> {
+async fn register(State(state): State<AppState>, _shop: ShopOpen, Json(body): Json<RegisterInput>) -> AppResult<Response> {
     let email = body.email.as_deref().map(|e| e.trim().to_lowercase()).filter(|e| !e.is_empty());
     if email.as_deref().is_some_and(|e| !e.contains('@') || e.len() < 5) {
         return Err(AppError::unprocessable("invalid_email", "Укажите корректный e-mail"));

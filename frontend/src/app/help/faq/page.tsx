@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { siteFlags } from "@/lib/server";
 import { Faq, type FaqItem } from "@/components/content/Faq";
 import { ContactForm } from "@/components/content/ContactForm";
 
@@ -38,13 +39,28 @@ const HELP_FAQ: FaqItem[] = [
   },
 ];
 
+/** Вопросы, которые пока магазин закрыт (SHOP_ENABLED=false) вводят в заблуждение: корзина, кабинет, регистрация. */
+const SHOP_ONLY_QUESTIONS = new Set([
+  "Где посмотреть список своих заказов?",
+  "Как работают персональные цены и кешбэк?",
+  "Как выгрузить смету в Excel или поделиться корзиной?",
+  "Можно ли отменить или изменить заказ?",
+]);
+
+const ORDER_BY_REQUEST: FaqItem = {
+  q: "Как разместить заказ?",
+  a: "Найдите товар в каталоге и нажмите «Оставить заявку» на его странице или позвоните нам. Менеджер уточнит наличие, цену, способ оплаты и доставки и оформит заказ.",
+};
+
 /** Вопросы и ответы — как нижний блок «Сервис центр ДГУ»: аккордеон слева, форма справа. */
-export default function HelpFaqPage() {
+export default async function HelpFaqPage() {
+  const { shop } = await siteFlags();
+  const items = shop ? HELP_FAQ : HELP_FAQ.filter((i) => !SHOP_ONLY_QUESTIONS.has(i.q)).map((i) => (i.q === ORDER_BY_REQUEST.q ? ORDER_BY_REQUEST : i));
   return (
     <section className="mt-[40px] grid grid-cols-1 gap-[48px] md:mt-[56px] lg:grid-cols-2 lg:gap-[92px]">
       <div>
         <h2 className="text-[26px] font-bold leading-[32px] md:text-[32px] md:leading-[36px]">Вопросы и ответы</h2>
-        <Faq items={HELP_FAQ} className="mt-[25px]" />
+        <Faq items={items} className="mt-[25px]" />
       </div>
       <div>
         <h2 className="text-[26px] font-bold leading-[32px] md:text-[32px] md:leading-[36px]">Не нашли ответ?</h2>
