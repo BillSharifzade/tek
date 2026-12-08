@@ -10,7 +10,7 @@ import { ProjectCard } from "@/components/content/ProjectCard";
 import { CenteredHeader } from "@/components/ui/Section";
 
 /** Четвёртое преимущество, пока магазин закрыт (личного кабинета нет): конфигураторы DKC работают и без магазина. */
-const USP_CONFIGURATORS = { title: "**Онлайн-конфигураторы** и калькуляторы для электриков и проектировщиков", text: "", icon: "account" } as Usp;
+const USP_CONFIGURATORS = { title: "**Онлайн-конфигураторы** и калькуляторы для инженеров", text: "", icon: "account" } as Usp;
 
 /** Количество товаров по slug категории (любого уровня) — для подписей плиток категорий. */
 function categoryCounts(tree: CategoryNode[]): Record<string, number> {
