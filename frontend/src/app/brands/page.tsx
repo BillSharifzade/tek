@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import type { Brand } from "@/lib/types";
-import { publicGet } from "@/lib/server";
+import { catalogClosed, publicGet } from "@/lib/server";
 import { countLabel } from "@/lib/format";
 import { PageHead, SectionTitle } from "@/components/content/PageHead";
 import { BrandCard } from "@/components/content/BrandCard";
 import { CtaBand } from "@/components/content/CtaBand";
+import { CATALOG_SOON_METADATA, CatalogSoon } from "@/components/catalog/CatalogSoon";
 
-export const metadata: Metadata = {
+const METADATA: Metadata = {
   title: "Бренды",
   description: "Бренды-партнёры ТЭК: ДКС, Schneider Electric, Legrand, Philips, Prysmian, AKSA и другие производители электротехники.",
 };
@@ -23,7 +24,12 @@ function Grid({ items }: { items: Brand[] }) {
   );
 }
 
+export async function generateMetadata(): Promise<Metadata> {
+  return (await catalogClosed()) ? CATALOG_SOON_METADATA : METADATA;
+}
+
 export default async function BrandsPage() {
+  if (await catalogClosed()) return <CatalogSoon />;
   const brands = await publicGet<Brand[]>("/brands", undefined, 300);
   const featured = brands.filter((b) => b.is_featured);
   const rest = brands.filter((b) => !b.is_featured).sort((a, b) => a.name.localeCompare(b.name, "ru"));

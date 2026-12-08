@@ -254,7 +254,7 @@ pub struct ShopOpen;
 impl FromRequestParts<AppState> for ShopOpen {
     type Rejection = AppError;
     async fn from_request_parts(_parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
-        if state.cfg.shop_enabled {
+        if state.cfg.shop_open() {
             Ok(ShopOpen)
         } else {
             Err(AppError::forbidden("shop_closed", SHOP_CLOSED_MESSAGE))

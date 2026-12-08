@@ -7,6 +7,7 @@ import { client } from "@/lib/client";
 import { readAuth } from "@/lib/auth-storage";
 import { useClickOutside, useDebounced, useEscape } from "@/lib/hooks";
 import { SearchDropdown, searchOptions } from "./SearchDropdown";
+import { useCatalogOpen } from "./SiteFlags";
 
 export interface SuggestProduct {
   id: string;
@@ -97,7 +98,9 @@ export function SearchBox({ initial = "" }: { initial?: string }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [box, setBox] = useState<Box | null>(null);
-  const { data, term, loaded } = useProductSuggest(q);
+  // каталог закрыт: без живых подсказок (товары и цены не показываем), «Найти» ведёт на заглушку «Каталог в разработке»
+  const catalog = useCatalogOpen();
+  const { data, term, loaded } = useProductSuggest(catalog ? q : "");
   const ref = useRef<HTMLFormElement>(null);
 
   const close = useCallback(() => {
@@ -121,7 +124,7 @@ export function SearchBox({ initial = "" }: { initial?: string }) {
     setActive(-1);
   }
 
-  const show = open && term.length >= 2;
+  const show = catalog && open && term.length >= 2;
   const options = searchOptions(term, data.categories, data.brands, data.products);
   const twoCols = data.products.length > 0 && data.categories.length + data.brands.length > 0;
 

@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
+import { catalogClosed } from "@/lib/server";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { FavoritesView } from "@/components/account/FavoritesView";
+import { CATALOG_SOON_METADATA, CatalogSoon } from "@/components/catalog/CatalogSoon";
 
-export const metadata: Metadata = { title: "Избранное", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  return (await catalogClosed()) ? CATALOG_SOON_METADATA : { title: "Избранное", robots: { index: false } };
+}
 
 /** Избранное без входа: гость видит товары, сохранённые в браузере (после входа они переносятся в аккаунт). */
-export default function GuestFavoritesPage() {
+export default async function GuestFavoritesPage() {
+  if (await catalogClosed()) return <CatalogSoon />;
   return (
     <div className="bg-page pb-[80px]">
       <div className="container-page">

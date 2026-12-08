@@ -1,13 +1,14 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import type { Brand, CategoryPage } from "@/lib/types";
-import { optional, publicGet, safe } from "@/lib/server";
+import { catalogClosed, optional, publicGet, safe } from "@/lib/server";
 import { toProductsQuery, type SearchParams } from "@/lib/catalog-params";
 import { Filters } from "@/components/catalog/Filters";
 import { fetchListing, ListingResults } from "@/components/catalog/Listing";
 import { CatalogShell } from "@/components/catalog/CatalogShell";
 import { SubcategoryTiles } from "@/components/catalog/SubcategoryTiles";
 import { BrandTile } from "@/components/catalog/BrandTile";
+import { CATALOG_SOON_METADATA, CatalogSoon } from "@/components/catalog/CatalogSoon";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -15,12 +16,14 @@ interface Props {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  if (await catalogClosed()) return CATALOG_SOON_METADATA;
   const { slug } = await params;
   const page = await optional(publicGet<CategoryPage>(`/catalog/categories/${slug}`));
   return { title: page?.category.name ?? "Каталог" };
 }
 
 export default async function CategoryRoute({ params, searchParams }: Props) {
+  if (await catalogClosed()) return <CatalogSoon />;
   const [{ slug }, sp] = await Promise.all([params, searchParams]);
   const pathname = `/catalog/${slug}`;
   const brandSlugs = Array.isArray(sp.brand) ? sp.brand : sp.brand ? [sp.brand] : [];

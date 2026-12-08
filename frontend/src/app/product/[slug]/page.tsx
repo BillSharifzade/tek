@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import type { Product, QuestionsResponse, ReviewsResponse } from "@/lib/types";
-import { optional, personalizedGet, publicGet, safe } from "@/lib/server";
+import { catalogClosed, optional, personalizedGet, publicGet, safe } from "@/lib/server";
 import { Stars, pluralReviews } from "@/components/ui/Rating";
 import { BuyProvider } from "@/components/product/BuyContext";
 import { Gallery } from "@/components/product/Gallery";
@@ -21,12 +21,14 @@ import { Reviews } from "@/components/product/Reviews";
 import { Questions } from "@/components/product/Questions";
 import { IconChevronSmall, IconPack } from "@/components/product/icons";
 import { cn } from "@/lib/cn";
+import { CATALOG_SOON_METADATA, CatalogSoon } from "@/components/catalog/CatalogSoon";
 
 interface Props {
   params: Promise<{ slug: string }>;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  if (await catalogClosed()) return CATALOG_SOON_METADATA;
   const { slug } = await params;
   const p = await optional(publicGet<Product>(`/catalog/products/${slug}`));
   return p ? { title: `${p.name} — купить, код ${p.code}`, description: p.short_description || p.description?.slice(0, 160) } : { title: "Товар" };
@@ -46,6 +48,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
  * Ниже — сегмент-табы (при прокрутке прилипают вместе с полосой товара, 10444:276) и секции.
  */
 export default async function ProductRoute({ params }: Props) {
+  if (await catalogClosed()) return <CatalogSoon />;
   const { slug } = await params;
   const [product, reviews, questions] = await Promise.all([
     optional(personalizedGet<Product>(`/catalog/products/${slug}`)),

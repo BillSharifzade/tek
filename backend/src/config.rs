@@ -24,6 +24,9 @@ pub struct Config {
     /// интернет-магазин открыт (SHOP_ENABLED, по умолчанию да). Выключен — каталог с ценами остаётся, а корзина, оформление
     /// заказа и самостоятельная регистрация отвечают 403 `shop_closed`: покупатель оставляет заявку менеджеру (`POST /leads`)
     pub shop_enabled: bool,
+    /// каталог открыт (CATALOG_ENABLED, по умолчанию да). Выключен — сайт показывает на страницах каталога, товаров, поиска
+    /// и брендов заглушку «Каталог в разработке»; магазин при этом тоже закрыт (см. `shop_open`)
+    pub catalog_enabled: bool,
     /// доверять X-Forwarded-For (API за reverse proxy) — для лимитов по IP
     pub trust_proxy: bool,
     /// заголовок с IP клиента от reverse proxy (берётся правый адрес списка)
@@ -79,6 +82,7 @@ impl Config {
             admin_password: std::env::var("ADMIN_PASSWORD").ok().filter(|v| !v.is_empty()),
             payments_mock: flag("PAYMENTS_MOCK", !production),
             shop_enabled: flag("SHOP_ENABLED", true),
+            catalog_enabled: flag("CATALOG_ENABLED", true),
             trust_proxy: flag("TRUST_PROXY", production),
             demo_stand: flag("DEMO_STAND", false),
             client_ip_header: env_or("CLIENT_IP_HEADER", "x-forwarded-for").to_lowercase(),
@@ -98,6 +102,11 @@ impl Config {
             mail_from: env_or("MAIL_FROM", "ТЭК <noreply@tec.tj>"),
             manager_notify_email: std::env::var("MANAGER_NOTIFY_EMAIL").ok().map(|v| v.trim().to_lowercase()).filter(|v| v.contains('@')),
         }
+    }
+
+    /// Интернет-магазин принимает заказы: включён сам и открыт каталог (без каталога покупать нечего).
+    pub fn shop_open(&self) -> bool {
+        self.shop_enabled && self.catalog_enabled
     }
 
     /// Онлайн-оплата (Алиф / ДС) доступна покупателям: пока эквайринг банков не подключён — только заглушка вне production.

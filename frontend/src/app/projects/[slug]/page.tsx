@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { safe } from "@/lib/server";
+import { catalogClosed, safe } from "@/lib/server";
 import { fetchAllProjects, fetchBrandCatalog, fetchProject } from "@/components/projects/fetch";
 import { projectImage } from "@/components/projects/model";
 import { ProjectView } from "@/components/projects/ProjectView";
@@ -20,5 +20,7 @@ export default async function ProjectPage({ params }: { params: Params }) {
   const { slug } = await params;
   const [project, catalog, all] = await Promise.all([fetchProject(slug), fetchBrandCatalog(), safe(fetchAllProjects(), [])]);
   if (!project) notFound();
-  return <ProjectView project={project} catalog={catalog} all={all} />;
+  // каталог закрыт (CATALOG_ENABLED=false): без блока «Применённые продукты» с ценами и ссылками на товары
+  const shown = (await catalogClosed()) ? { ...project, products: [] } : project;
+  return <ProjectView project={shown} catalog={catalog} all={all} />;
 }

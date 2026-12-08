@@ -217,7 +217,7 @@ async fn vacancies(State(state): State<AppState>, headers: HeaderMap) -> AppResu
 /// `shop = false` (SHOP_ENABLED=false) — интернет-магазин закрыт: сайт прячет корзину, заказы и кабинет покупателя,
 /// вместо «В корзину» — заявка менеджеру (`POST /leads`, kind `product`).
 async fn site(State(state): State<AppState>) -> Json<Value> {
-    Json(json!({ "online_payment": state.cfg.online_payment(), "shop": state.cfg.shop_enabled }))
+    Json(json!({ "online_payment": state.cfg.online_payment(), "shop": state.cfg.shop_open(), "catalog": state.cfg.catalog_enabled }))
 }
 
 // ---------- leads (формы «Оставить заявку», обратная связь) ----------

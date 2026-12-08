@@ -3,7 +3,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import type { BrandPage } from "@/lib/types";
-import { optional, publicGet } from "@/lib/server";
+import { catalogClosed, optional, publicGet } from "@/lib/server";
 import { buildHref, toProductsQuery, type SearchParams } from "@/lib/catalog-params";
 import { cn } from "@/lib/cn";
 import { CatalogShell } from "@/components/catalog/CatalogShell";
@@ -13,6 +13,7 @@ import { IconArrowSmall } from "@/components/content/icons";
 import { brandLogo, CERTIFICATES } from "@/components/content/brands";
 import { CATALOGS } from "@/components/content/catalogs";
 import { asset } from "@/lib/asset";
+import { CATALOG_SOON_METADATA, CatalogSoon } from "@/components/catalog/CatalogSoon";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -20,12 +21,14 @@ interface Props {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  if (await catalogClosed()) return CATALOG_SOON_METADATA;
   const { slug } = await params;
   const page = await optional(publicGet<BrandPage>(`/brands/${slug}`));
   return { title: page ? `${page.brand.name} — все товары бренда` : "Бренд", description: page?.brand.description ?? undefined };
 }
 
 export default async function BrandRoute({ params, searchParams }: Props) {
+  if (await catalogClosed()) return <CatalogSoon />;
   const [{ slug }, sp] = await Promise.all([params, searchParams]);
   const [page, data] = await Promise.all([optional(publicGet<BrandPage>(`/brands/${slug}`)), fetchListing(toProductsQuery(sp, { brand: slug }))]);
   if (!page) notFound();

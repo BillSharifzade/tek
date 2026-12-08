@@ -3,7 +3,7 @@
 import { createContext, useContext, useLayoutEffect } from "react";
 import { setShopOpenNow, type SiteFlags } from "@/lib/shop";
 
-const Ctx = createContext<SiteFlags>({ online_payment: false, shop: true });
+const Ctx = createContext<SiteFlags>({ online_payment: false, shop: true, catalog: true });
 
 /**
  * Настройки витрины (`GET /content/site`) для клиентских компонентов: корневой layout получает их на сервере
@@ -22,4 +22,9 @@ export function useSiteFlags(): SiteFlags {
 /** Интернет-магазин открыт (корзина, заказы, кабинет покупателя); false — вместо покупки заявка менеджеру. */
 export function useShopOpen(): boolean {
   return useContext(Ctx).shop;
+}
+
+/** Каталог открыт; false — вместо каталога заглушка «Каталог в разработке», в шапке нет подсказок поиска и «Избранного». */
+export function useCatalogOpen(): boolean {
+  return useContext(Ctx).catalog;
 }

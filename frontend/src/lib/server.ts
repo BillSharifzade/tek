@@ -59,8 +59,14 @@ export async function authedGet<T>(path: string, query?: Query): Promise<T | nul
  */
 export const siteFlags = cache(async (): Promise<SiteFlags> => {
   const f = await safe(publicGet<Partial<SiteFlags>>("/content/site", undefined, 60), null);
-  return { online_payment: f?.online_payment === true, shop: f?.shop !== false };
+  const catalog = f?.catalog !== false;
+  return { online_payment: f?.online_payment === true, shop: catalog && f?.shop !== false, catalog };
 });
+
+/** Каталог закрыт (CATALOG_ENABLED=false): страницы каталога, товаров, поиска, брендов и избранного показывают заглушку. */
+export async function catalogClosed(): Promise<boolean> {
+  return !(await siteFlags()).catalog;
+}
 
 /** Страницы интернет-магазина (корзина, оформление, оплата, кабинет, регистрация): при закрытом магазине — на главную. */
 export async function requireShopOpen(): Promise<void> {

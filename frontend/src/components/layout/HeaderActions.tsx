@@ -9,7 +9,7 @@ import { useAuth } from "@/store/auth";
 import { IconBasket, IconBox, IconHeart, IconProfile } from "@/components/icons/figma";
 import { cn } from "@/lib/cn";
 import { MiniCart, type MiniCartTriggerState } from "./MiniCart";
-import { useShopOpen } from "./SiteFlags";
+import { useCatalogOpen, useShopOpen } from "./SiteFlags";
 
 /**
  * Иконки справа в шапке (Figma: Group 49–52). Ширины колонок и отступы — из макета:
@@ -62,10 +62,14 @@ function Action({
   );
 }
 
-/** Магазин закрыт (SHOP_ENABLED=false): «Заказы», «Профиль» и «Корзина» с мини-корзиной скрыты — остаются «Избранное» и «Панель» сотрудников. */
+/**
+ * Магазин закрыт (SHOP_ENABLED=false): «Заказы», «Профиль» и «Корзина» с мини-корзиной скрыты, справа — «Задать вопрос».
+ * Каталог закрыт (CATALOG_ENABLED=false): нет и «Избранного». «Панель» сотрудников остаётся всегда.
+ */
 export function HeaderActions() {
   const hydrated = useHydrated();
   const shop = useShopOpen();
+  const catalog = useCatalogOpen();
   const cartCount = useCart(selectCartCount);
   const user = useAuth((s) => s.user);
   const pathname = usePathname();
@@ -85,15 +89,17 @@ export function HeaderActions() {
           className="mr-[22px] hidden sm:block"
         />
       ) : null}
-      <Action
-        href={shop && hydrated && user ? "/account/favorites" : "/favorites"}
-        label="Избранное"
-        width={72}
-        iconTop={5}
-        icon={<IconHeart />}
-        active={pathname === "/account/favorites" || pathname === "/favorites"}
-        className="hidden sm:block"
-      />
+      {catalog ? (
+        <Action
+          href={shop && hydrated && user ? "/account/favorites" : "/favorites"}
+          label="Избранное"
+          width={72}
+          iconTop={5}
+          icon={<IconHeart />}
+          active={pathname === "/account/favorites" || pathname === "/favorites"}
+          className="hidden sm:block"
+        />
+      ) : null}
       {shop ? (
         <>
           <Action
@@ -130,7 +136,19 @@ export function HeaderActions() {
             )}
           </MiniCart>
         </>
-      ) : null}
+      ) : (
+        // вместо корзины и кабинета — та же кнопка, что в подвале: форма обратной связи на «Контактах»
+        <Link
+          href="/contacts#feedback"
+          className={cn(
+            // lg:mt-[5px] — на одной линии с «Каталогом» и поиском (у них тот же отступ в шапке)
+            "inline-flex h-[44px] items-center whitespace-nowrap rounded-[5px] bg-brand px-[20px] text-[14px] font-medium text-black transition-colors hover:bg-brand-hover lg:mt-[5px]",
+            catalog && "ml-[22px]",
+          )}
+        >
+          Задать вопрос
+        </Link>
+      )}
     </nav>
   );
 }

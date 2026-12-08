@@ -9,7 +9,21 @@ import { useFavorites } from "@/store/favorites";
 import { useAuth } from "@/store/auth";
 import { cn } from "@/lib/cn";
 import { SITE } from "@/lib/site";
-import { useShopOpen } from "./SiteFlags";
+import { useCatalogOpen, useShopOpen } from "./SiteFlags";
+
+/** Услуги (гаечный ключ) — в толщине линий иконок шапки, 23×23: пункт вместо «Избранного», пока каталог закрыт. */
+function IconServices(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg width={23} height={23} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...props}>
+      <path
+        d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 /** Дом — в толщине линий иконок шапки (≈2px), 23×23. */
 function IconHome(props: React.SVGProps<SVGSVGElement>) {
@@ -47,11 +61,13 @@ function IconPhone(props: React.SVGProps<SVGSVGElement>) {
  * Нижняя навигация (мобайл) в цветах макета: белая, линия #EBEDF8 как под шапкой, иконки шапки,
  * подписи 11px #666 → активный пункт чёрный с жёлтой полосой #FFCC33, счётчик — красный кружок #DF3128 как у корзины.
  * Магазин закрыт (SHOP_ENABLED=false): четыре пункта — Главная, Каталог, Избранное и «Позвонить» (вместо корзины и профиля).
+ * Каталог закрыт (CATALOG_ENABLED=false): вместо «Избранного» — «Услуги».
  */
 export function MobileNav() {
   const pathname = usePathname();
   const hydrated = useHydrated();
   const shop = useShopOpen();
+  const catalog = useCatalogOpen();
   const cartCount = useCart(selectCartCount);
   const favCount = useFavorites((s) => s.ids.length);
   const user = useAuth((s) => s.user);
@@ -59,7 +75,9 @@ export function MobileNav() {
   const items = [
     { href: "/", label: "Главная", Icon: IconHome, count: 0, match: (p: string) => p === "/" },
     { href: "/catalog", label: "Каталог", Icon: IconCatalog, count: 0, match: (p: string) => p.startsWith("/catalog") || p.startsWith("/product") || p.startsWith("/brands") },
-    { href: shop && hydrated && user ? "/account/favorites" : "/favorites", label: "Избранное", Icon: IconHeart, count: hydrated ? favCount : 0, match: (p: string) => p.startsWith("/account/favorites") || p === "/favorites" },
+    catalog
+      ? { href: shop && hydrated && user ? "/account/favorites" : "/favorites", label: "Избранное", Icon: IconHeart, count: hydrated ? favCount : 0, match: (p: string) => p.startsWith("/account/favorites") || p === "/favorites" }
+      : { href: "/services", label: "Услуги", Icon: IconServices, count: 0, match: (p: string) => p.startsWith("/services") || p.startsWith("/solar") },
     ...(shop
       ? [
           { href: "/cart", label: "Корзина", Icon: IconBasket, count: hydrated ? cartCount : 0, match: (p: string) => p.startsWith("/cart") || p.startsWith("/checkout") },

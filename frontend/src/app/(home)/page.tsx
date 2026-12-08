@@ -1,4 +1,4 @@
-import type { CategoryNode, Home } from "@/lib/types";
+import type { CategoryNode, Home, Usp } from "@/lib/types";
 import { personalizedGet, publicGet, safe, siteFlags } from "@/lib/server";
 import { HomeTop } from "@/components/home/HomeTop";
 import { BrandStrip } from "@/components/home/BrandStrip";
@@ -8,6 +8,9 @@ import { CategoryTiles } from "@/components/home/CategoryTiles";
 import { ProductGrid } from "@/components/product/ProductGrid";
 import { ProjectCard } from "@/components/content/ProjectCard";
 import { CenteredHeader } from "@/components/ui/Section";
+
+/** Четвёртое преимущество, пока магазин закрыт (личного кабинета нет): конфигураторы DKC работают и без магазина. */
+const USP_CONFIGURATORS = { title: "**Онлайн-конфигураторы** и калькуляторы для электриков и проектировщиков", text: "", icon: "account" } as Usp;
 
 /** Количество товаров по slug категории (любого уровня) — для подписей плиток категорий. */
 function categoryCounts(tree: CategoryNode[]): Record<string, number> {
@@ -24,12 +27,13 @@ function categoryCounts(tree: CategoryNode[]): Record<string, number> {
 
 /**
  * Лендинг — Figma «Лендинг» 10999:2802 (контент под шапкой, y ≥ 113).
- * Пока интернет-магазин закрыт (SHOP_ENABLED=false): «каталог», а не «интернет-магазин», и без преимущества «Удобный личный кабинет».
+ * Пока интернет-магазин закрыт (SHOP_ENABLED=false): «каталог», а не «интернет-магазин», и вместо преимущества «Удобный личный кабинет» —
+ * онлайн-конфигураторы (та же иконка-монитор). Пока закрыт каталог (CATALOG_ENABLED=false) — без витрины «Новинки».
  */
 export default async function HomePage() {
-  const [home, tree, { shop }] = await Promise.all([personalizedGet<Home>("/home"), safe(publicGet<CategoryNode[]>("/catalog/tree", undefined, 120), []), siteFlags()]);
+  const [home, tree, { shop, catalog }] = await Promise.all([personalizedGet<Home>("/home"), safe(publicGet<CategoryNode[]>("/catalog/tree", undefined, 120), []), siteFlags()]);
   const fresh = home.new_products.length > 0 ? home.new_products : home.popular_products;
-  const usp = shop ? home.usp : home.usp.filter((u) => u.icon !== "account");
+  const usp = shop ? home.usp : home.usp.map((u) => (u.icon === "account" ? USP_CONFIGURATORS : u));
 
   return (
     <>
@@ -42,7 +46,7 @@ export default async function HomePage() {
       <UspRow items={usp} />
       <CategoryTiles counts={categoryCounts(tree)} />
 
-      {fresh.length > 0 ? (
+      {catalog && fresh.length > 0 ? (
         <section className="container-page mt-14 lg:mt-[69px]" aria-label="Новинки">
           <CenteredHeader title="Новинки" href="/catalog" cta="В каталог" />
           <ProductGrid products={fresh.slice(0, 5)} cols={5} className="mt-8 lg:mx-px max-md:[&>*:nth-child(5)]:hidden" />

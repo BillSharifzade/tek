@@ -1,18 +1,22 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { CategoryNode } from "@/lib/types";
-import { publicGet } from "@/lib/server";
+import { catalogClosed, publicGet } from "@/lib/server";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { CatalogTitle } from "@/components/catalog/Listing";
 import { SubcategoryTiles } from "@/components/catalog/SubcategoryTiles";
+import { CATALOG_SOON_METADATA, CatalogSoon } from "@/components/catalog/CatalogSoon";
 
-export const metadata: Metadata = { title: "Каталог" };
+export async function generateMetadata(): Promise<Metadata> {
+  return (await catalogClosed()) ? CATALOG_SOON_METADATA : { title: "Каталог" };
+}
 
 /**
  * Корень каталога (отдельного макета нет): шапка как у листинга «Каталог» (крошки y=157, заголовок Bold 26 + (N) #808080),
  * далее разделы — заголовок раздела и плитки подкатегорий 155×135 (как в макете 10745:5085).
  */
 export default async function CatalogPage() {
+  if (await catalogClosed()) return <CatalogSoon />;
   const tree = await publicGet<CategoryNode[]>("/catalog/tree", undefined, 120);
   const total = tree.reduce((s, c) => s + c.product_count, 0);
   return (

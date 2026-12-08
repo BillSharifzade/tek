@@ -11,6 +11,7 @@ import { useEscape, useHydrated, useLockBody } from "@/lib/hooks";
 import { ImageBox } from "@/components/ui/ImageBox";
 import { countLabel } from "@/lib/format";
 import { SITE, TOP_NAV } from "@/lib/site";
+import { useCatalogOpen } from "./SiteFlags";
 
 /**
  * Figma «Group 43»: 107×44, #FFCC33, r5; три линии 10.5px + «Каталог» 14/12 Medium.
@@ -19,6 +20,7 @@ import { SITE, TOP_NAV } from "@/lib/site";
 export function CatalogMenuButton({ categories }: { categories: CategoryNode[] }) {
   // меню открыто «на странице», где его открыли: переход по ссылке из шапки (логотип, поиск, корзина) его закрывает
   const pathname = usePathname();
+  const catalog = useCatalogOpen();
   const [openAt, setOpenAt] = useState<string | null>(null);
   const open = openAt === pathname;
 
@@ -32,6 +34,45 @@ export function CatalogMenuButton({ categories }: { categories: CategoryNode[] }
     ro.observe(header);
     return () => ro.disconnect();
   }, []);
+
+  const lines = (
+    <svg aria-hidden width={11} height={13} viewBox="0 0 11 13" fill="none" className="absolute left-[17px] top-[16px] overflow-visible">
+      <path d="M0 1.45h10.5M0 6.45h10.5M0 11.45h10.5" stroke="currentColor" strokeWidth={1.5} />
+    </svg>
+  );
+
+  // каталог закрыт (CATALOG_ENABLED=false): на десктопе кнопка ведёт на заглушку «Каталог в разработке»,
+  // на телефоне открывает то же меню, но только с разделами сайта (верхнего меню там нет)
+  if (!catalog) {
+    return (
+      <>
+        <Link
+          href="/catalog"
+          className="relative hidden h-[44px] w-[107px] shrink-0 rounded-[5px] bg-brand text-left text-black transition-colors hover:bg-brand-hover md:block"
+        >
+          {lines}
+          <span className="absolute left-[35.2px] top-[16px] text-[14px] font-medium leading-[12px]">Каталог</span>
+        </Link>
+        <button
+          type="button"
+          onClick={() => setOpenAt((p) => (p === pathname ? null : pathname))}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          className="relative block h-[44px] w-[96px] shrink-0 rounded-[5px] bg-brand text-left text-black transition-colors hover:bg-brand-hover md:hidden"
+        >
+          {open ? (
+            <svg aria-hidden width={11} height={13} viewBox="0 0 11 13" fill="none" className="absolute left-[17px] top-[16px] overflow-visible">
+              <path d="M0.75 1.95 9.75 10.95M9.75 1.95 0.75 10.95" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" />
+            </svg>
+          ) : (
+            lines
+          )}
+          <span className="absolute left-[35.2px] top-[16px] text-[14px] font-medium leading-[12px]">Меню</span>
+        </button>
+        <CatalogMenu open={open} onClose={() => setOpenAt(null)} categories={[]} />
+      </>
+    );
+  }
 
   return (
     <>
@@ -76,29 +117,31 @@ export function CatalogMenu({ open, onClose, categories }: { open: boolean; onCl
       <div ref={ref} role="dialog" aria-label="Каталог товаров" className="absolute left-0 right-0 top-0 bg-white shadow-pop">
         <div className="container-page">
           <div className="grid max-h-[calc(100vh-140px)] grid-cols-1 overflow-y-auto md:grid-cols-[300px_1fr] md:overflow-visible">
-            <ul className="overflow-y-auto border-r border-line pb-3 pt-12 md:pt-3" role="menu">
-              {categories.map((c) => (
-                <li key={c.slug}>
-                  <Link
-                    href={`/catalog/${c.slug}`}
-                    onClick={onClose}
-                    onMouseEnter={() => setActive(c.slug)}
-                    onFocus={() => setActive(c.slug)}
-                    className={cn(
-                      "flex items-center justify-between gap-3 rounded-[6px] px-4 py-[10px] text-[14px] leading-[18px] transition-colors",
-                      active === c.slug ? "bg-surface font-medium text-black" : "text-g333 hover:bg-surface",
-                    )}
-                  >
-                    <span className="flex items-center gap-3">
-                                            {c.name}
-                    </span>
-                    <ChevronRight className="size-4 text-muted" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            {/* на телефоне верхнего меню нет — разделы сайта и телефон здесь же, под каталогом */}
-            <nav aria-label="Разделы сайта" className="border-t border-line px-4 pb-5 pt-4 md:hidden">
+            {categories.length > 0 ? (
+              <ul className="overflow-y-auto border-r border-line pb-3 pt-12 md:pt-3" role="menu">
+                {categories.map((c) => (
+                  <li key={c.slug}>
+                    <Link
+                      href={`/catalog/${c.slug}`}
+                      onClick={onClose}
+                      onMouseEnter={() => setActive(c.slug)}
+                      onFocus={() => setActive(c.slug)}
+                      className={cn(
+                        "flex items-center justify-between gap-3 rounded-[6px] px-4 py-[10px] text-[14px] leading-[18px] transition-colors",
+                        active === c.slug ? "bg-surface font-medium text-black" : "text-g333 hover:bg-surface",
+                      )}
+                    >
+                      <span className="flex items-center gap-3">
+                                              {c.name}
+                      </span>
+                      <ChevronRight className="size-4 text-muted" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {/* на телефоне верхнего меню нет — разделы сайта и телефон здесь же, под каталогом (каталог закрыт — только они) */}
+            <nav aria-label="Разделы сайта" className={cn("px-4 pb-5 md:hidden", categories.length > 0 ? "border-t border-line pt-4" : "pt-12")}>
               <ul className="grid grid-cols-2 gap-x-4 gap-y-[10px] text-[14px] leading-[18px]">
                 {/* пункты-ссылки с подменю (Услуги) — сами тоже в списке */}
                 {TOP_NAV.flatMap((item) => (item.children?.length ? (item.clickable ? [{ href: item.href, label: `Все ${item.label.toLowerCase()}` }, ...item.children] : item.children) : [item])).filter((l, i, all) => all.findIndex((x) => x.href === l.href) === i).map((l) => (
