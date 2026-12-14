@@ -14,9 +14,11 @@ export interface LeadInput {
   note?: string;
   service?: string;
   page?: string;
+  /** поле-ловушка `<Honeypot />`: заполнено — заявка от робота, бэкенд её отбросит */
+  website?: string;
 }
 
-/** Заявка с формы сайта → POST /leads (бэкенд пишет её и ставит событие lead.created в outbox CRM). */
+/** Заявка с формы сайта → POST /leads: бэкенд сохраняет её и ставит в outbox — во «Входящие» портала ТЭК и в CRM. */
 export async function sendLead(input: LeadInput): Promise<{ ok: true } | { ok: false; code?: string; message: string }> {
   try {
     await client.post("/leads", { ...input, page: input.page ?? (typeof window !== "undefined" ? window.location.pathname : undefined) });

@@ -34,7 +34,8 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 async fn main() -> anyhow::Result<()> {
     let cfg = Config::from_env();
     // служебные команды: `tek-api healthcheck` (HEALTHCHECK контейнера), `tek-api set-password <email>` (пароль из NEW_PASSWORD),
-    // `tek-api import <файл.xlsx|файл.csv> [--dry-run]` (импорт каталога, отчёт — JSON в stdout)
+    // `tek-api import <файл.xlsx|файл.csv> [--dry-run]` (импорт каталога, отчёт — JSON в stdout),
+    // `tek-api portal-test` (проверка связи с порталом ТЭК по PORTAL_SITE_KEY: заявка не создаётся)
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some("healthcheck") => {
@@ -44,6 +45,7 @@ async fn main() -> anyhow::Result<()> {
         }
         Some("set-password") => return cli_set_password(&cfg, args.get(2).map(String::as_str)).await,
         Some("import") => return cli_import(&cfg, &args[2..]).await,
+        Some("portal-test") => return cli_portal_test(&cfg).await,
         _ => {}
     }
     tracing_subscriber::registry()
@@ -150,6 +152,18 @@ async fn cli_import(cfg: &Config, args: &[String]) -> anyhow::Result<()> {
     let table = services::import::parse_file(path, &bytes).map_err(|e| anyhow::anyhow!("{}", e.message))?;
     let summary = services::import::run(&pool, table, dry_run).await.map_err(|e| anyhow::anyhow!("{}", e.message))?;
     println!("{}", serde_json::to_string_pretty(&summary)?);
+    Ok(())
+}
+
+/// Проверка связи с «Входящими» портала ТЭК: запрос с `"test": true` — портал проверяет ключ и формат, заявку не создаёт.
+async fn cli_portal_test(cfg: &Config) -> anyhow::Result<()> {
+    let key = cfg.portal_site_key.as_deref().ok_or_else(|| anyhow::anyhow!("PORTAL_SITE_KEY не задан в .env"))?;
+    let body = serde_json::json!({ "test": true, "kind": "question", "name": "Проверка связи", "phone": "+992 00 000 00 00", "message": "Проверка связи с сайтом", "page": "/" });
+    let http = reqwest::Client::builder().timeout(Duration::from_secs(10)).build()?;
+    match services::portal::send(&http, &cfg.portal_lead_url, key, &body).await {
+        services::portal::Outcome::Accepted(_) => println!("портал принял проверку связи: {}", cfg.portal_lead_url),
+        services::portal::Outcome::Failed { error, .. } => anyhow::bail!("портал не принял проверку ({}): {error}", cfg.portal_lead_url),
+    }
     Ok(())
 }
 

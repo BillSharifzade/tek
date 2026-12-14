@@ -108,7 +108,7 @@ export const DELIVERY_LABEL: Record<string, string> = { courier: "Доставк
 export const LEAD_STATUS_LABEL: Record<string, string> = { new: "Новая", in_progress: "В работе", done: "Завершена" };
 export const LEAD_KIND_LABEL: Record<string, string> = { service: "Услуга", feedback: "Обратная связь", question: "Вопрос", project: "Проект", consultation: "Консультация", product: "Запрос по товару" };
 export const OUTBOX_STATUS_LABEL: Record<string, string> = { pending: "В очереди", sent: "Отправлено", failed: "Ошибка" };
-export const INTEGRATION_LABEL: Record<string, string> = { crm: "CRM", onec: "1С (склад)", email: "E-mail", reservation: "Резерв на складе" };
+export const INTEGRATION_LABEL: Record<string, string> = { crm: "CRM", onec: "1С (склад)", portal: "Портал ТЭК", email: "E-mail", reservation: "Резерв на складе" };
 export const SYNC_STATUS_LABEL: Record<string, string> = { pending: "в очереди", sent: "отправлено", sent_mock: "отправлено (тест)", failed: "ошибка" };
 
 export const label = (map: Record<string, string>, key: string | null | undefined) => (key ? (map[key] ?? key) : "—");

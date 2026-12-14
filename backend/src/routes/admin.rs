@@ -503,7 +503,7 @@ async fn outbox(State(state): State<AppState>, Manager(_m): Manager) -> AppResul
 
 // ---------- заявки с форм сайта ----------
 
-const LEAD_COLS: &str = "id, kind, name, phone, email, note, service, page, status, manager_note, user_id, created_at";
+const LEAD_COLS: &str = "id, kind, name, phone, email, note, service, page, status, manager_note, user_id, portal_id, created_at";
 
 #[derive(Deserialize)]
 struct LeadsQuery {

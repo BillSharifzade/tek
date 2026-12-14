@@ -135,6 +135,8 @@ export interface AdminLead {
   status: LeadStatus;
   manager_note: string | null;
   user_id: string | null;
+  /** номер во «Входящих» портала ТЭК (null — ещё не доставлена) */
+  portal_id: number | null;
   created_at: string;
 }
 

@@ -39,6 +39,10 @@ pub struct Config {
     pub cors_origins: Vec<String>,
     pub crm_webhook_url: Option<String>,
     pub onec_webhook_url: Option<String>,
+    /// заявки с сайта во «Входящие» портала ТЭК: `POST PORTAL_LEAD_URL` с заголовком `X-Site-Key: PORTAL_SITE_KEY`.
+    /// Ключа нет — вне production заявки помечаются отправленными (mock), в production копятся в очереди до его настройки
+    pub portal_lead_url: String,
+    pub portal_site_key: Option<String>,
     /// Public URL of the storefront (used for share links).
     pub frontend_url: String,
     pub db_max_connections: u32,
@@ -96,6 +100,8 @@ impl Config {
                 .collect(),
             crm_webhook_url: std::env::var("CRM_WEBHOOK_URL").ok().filter(|v| !v.is_empty()),
             onec_webhook_url: std::env::var("ONEC_WEBHOOK_URL").ok().filter(|v| !v.is_empty()),
+            portal_lead_url: env_or("PORTAL_LEAD_URL", "https://portal.tectj.com/api/site/lead"),
+            portal_site_key: std::env::var("PORTAL_SITE_KEY").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             frontend_url: env_or("FRONTEND_URL", "http://127.0.0.1:3010"),
             db_max_connections: env_or("DB_MAX_CONNECTIONS", "32").parse().unwrap_or(32),
             smtp_url: std::env::var("SMTP_URL").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),

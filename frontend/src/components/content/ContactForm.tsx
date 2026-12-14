@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { Honeypot, honeypotValue } from "@/components/ui/Honeypot";
 import { toast } from "@/store/toast";
 import { sendLead } from "@/lib/leads";
 import { cn } from "@/lib/cn";
@@ -43,8 +44,9 @@ export function ContactForm({
     if (withConsent && !consent) next.consent = "Нужно согласие на обработку данных";
     setErrors(next);
     if (Object.keys(next).length > 0) return;
+    const website = honeypotValue(e.currentTarget as HTMLFormElement);
     setBusy(true);
-    const r = await sendLead({ kind: withEmail ? "feedback" : "question", name: name.trim(), phone: phone.trim(), email: email.trim() || undefined, note: message.trim() });
+    const r = await sendLead({ kind: withEmail ? "feedback" : "question", name: name.trim(), phone: phone.trim(), email: email.trim() || undefined, note: message.trim(), website });
     setBusy(false);
     if (!r.ok) {
       toast.error(r.message);
@@ -66,6 +68,7 @@ export function ContactForm({
 
   return (
     <form onSubmit={submit} noValidate className={cn("flex flex-col gap-[13px]", className)}>
+      <Honeypot />
       <div>
         <label htmlFor={`${uid}-name`} className="sr-only">
           Имя

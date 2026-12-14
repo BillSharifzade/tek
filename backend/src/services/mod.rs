@@ -10,6 +10,7 @@ pub mod markup;
 pub mod orders;
 pub mod outbox;
 pub mod pdf;
+pub mod portal;
 pub mod pricing;
 pub mod ratelimit;
 pub mod search;

@@ -5,11 +5,14 @@ use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::{
     error::AppResult,
-    services::mail::{SendError, PASSWORD_RESET_EVENT},
+    services::{
+        mail::{SendError, PASSWORD_RESET_EVENT},
+        portal,
+    },
     state::AppState,
 };
 
-/// Queue an integration event (CRM / 1C / e-mail) inside the caller's transaction.
+/// Queue an integration event (CRM / 1C / портал ТЭК / e-mail) inside the caller's transaction.
 pub async fn enqueue(tx: &mut Transaction<'_, Postgres>, target: &str, event: &str, payload: Value) -> AppResult<()> {
     sqlx::query("INSERT INTO integration_outbox (target, event, payload) VALUES ($1, $2, $3)")
         .bind(target)
@@ -41,7 +44,7 @@ struct Pending {
 
 /// Фоновый доставщик событий (каждые 5 с) и ночная уборка устаревших данных (раз в час).
 /// Без адреса вебхука / SMTP: вне production событие помечается `sent` с `mock = true`; в production остаётся в очереди
-/// до настройки CRM_WEBHOOK_URL / ONEC_WEBHOOK_URL / SMTP_URL — заказы и письма не теряются.
+/// до настройки CRM_WEBHOOK_URL / ONEC_WEBHOOK_URL / PORTAL_SITE_KEY / SMTP_URL — заказы, заявки и письма не теряются.
 pub fn spawn_worker(state: AppState) {
     let s = state.clone();
     tokio::spawn(async move {
@@ -97,6 +100,24 @@ async fn deliver(state: &AppState, row: &Pending) -> Option<Result<bool, (String
                 Err(SendError::Temporary(e)) => Err((e, false)),
             }),
         };
+    }
+    if row.target == "portal" {
+        let Some(key) = state.cfg.portal_site_key.as_deref() else {
+            return if state.cfg.production { None } else { Some(Ok(true)) };
+        };
+        let body = row.payload.get("body").cloned().unwrap_or(Value::Null);
+        return Some(match portal::send(&state.http, &state.cfg.portal_lead_url, key, &body).await {
+            portal::Outcome::Accepted(portal_id) => {
+                // номер во «Входящих» портала — в карточку заявки админки (повтор `repeat` возвращает номер первой)
+                if let (Some(pid), Some(lead)) = (portal_id.filter(|p| *p > 0), row.payload.get("lead_id").and_then(Value::as_i64))
+                    && let Err(e) = sqlx::query("UPDATE leads SET portal_id = $2 WHERE id = $1").bind(lead).bind(pid).execute(&state.pool).await
+                {
+                    tracing::warn!(lead, error = %e, "portal id not saved");
+                }
+                Ok(false)
+            }
+            portal::Outcome::Failed { error, permanent } => Err((error, permanent)),
+        });
     }
     let url = match row.target.as_str() {
         "crm" => state.cfg.crm_webhook_url.clone(),

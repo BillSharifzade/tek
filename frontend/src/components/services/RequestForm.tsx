@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/cn";
 import { isValidPhone, PHONE_ERROR, phoneInputProps } from "@/lib/phone";
 import { toast } from "@/store/toast";
+import { Honeypot, honeypotValue } from "@/components/ui/Honeypot";
 import { submitServiceRequest } from "./actions";
 import { REQUEST_EVENT } from "./RequestButton";
 
@@ -37,9 +38,10 @@ export function RequestForm({ service, className = "mt-[25px]" }: { service: str
     if (!isValidPhone(phone)) next.phone = PHONE_ERROR;
     setErrors(next);
     if (next.name || next.phone) return;
+    const website = honeypotValue(e.currentTarget as HTMLFormElement);
     start(async () => {
       try {
-        const res = await submitServiceRequest({ name, phone, note, service, page: pathname });
+        const res = await submitServiceRequest({ name, phone, note, service, page: pathname, website });
         if (res.ok) {
           setName("");
           setPhone("");
@@ -59,6 +61,7 @@ export function RequestForm({ service, className = "mt-[25px]" }: { service: str
 
   return (
     <form onSubmit={submit} noValidate className={className} aria-label="Заявка на услугу">
+      <Honeypot />
       <div>
         <label htmlFor={`${id}-name`} className="sr-only">
           Имя

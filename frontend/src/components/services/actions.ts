@@ -9,6 +9,7 @@ export interface ServiceRequestInput {
   note: string;
   service: string;
   page: string;
+  website?: string;
 }
 
 export interface ServiceRequestResult {
@@ -26,7 +27,7 @@ export async function submitServiceRequest(input: ServiceRequestInput): Promise<
   if (!isValidPhone(phone)) errors.phone = PHONE_ERROR;
   if (errors.name || errors.phone) return { ok: false, errors };
 
-  const r = await sendLead({ kind: "service", name, phone, note: input.note.trim(), service: input.service, page: input.page });
+  const r = await sendLead({ kind: "service", name, phone, note: input.note.trim(), service: input.service, page: input.page, website: input.website });
   if (r.ok) return { ok: true };
   if (r.code === "phone_invalid") return { ok: false, errors: { phone: r.message } };
   if (r.code === "name_required") return { ok: false, errors: { name: r.message } };

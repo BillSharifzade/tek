@@ -119,8 +119,15 @@ docker compose -f docker-compose.prod.yml -f deploy/edge-network.override.yml up
 * `SEED_DEMO=off` (production): в пустую базу при первом старте пишется контент сайта — склады и магазины, тексты страниц,
   услуги, преимущества, конфигураторы, бренды-партнёры и разделы с плиток главной (только в пустые таблицы, правки из панели и
   импорта не перезаписываются). Новости и проекты добавляются в панели, товары — импортом.
-  События в CRM / 1С копятся в очереди, пока не заданы `CRM_WEBHOOK_URL` / `ONEC_WEBHOOK_URL`; письма — пока не задан `SMTP_URL`
+  События в CRM / 1С копятся в очереди, пока не заданы `CRM_WEBHOOK_URL` / `ONEC_WEBHOOK_URL`; письма — пока не задан `SMTP_URL`;
+  заявки в портал ТЭК — пока не задан `PORTAL_SITE_KEY`
   (`MAIL_FROM` — отправитель, `MANAGER_NOTIFY_EMAIL` — общий ящик для заказов / регистраций / заявок клиентов без менеджера).
+* Заявки с форм сайта уходят во «Входящие» портала ТЭК (portal.tectj.com, канал «Сайт»): бэкенд сохраняет заявку и ставит её
+  в outbox (target `portal`), воркер отправляет `POST PORTAL_LEAD_URL` с заголовком `X-Site-Key: PORTAL_SITE_KEY`. Портал не ответил
+  за 10 с, 429, 5xx или 401 (неверный ключ) — повтор с паузой до 6 ч; 400 / 413 / 422 — ошибка без повторов (видно в «Интеграциях»
+  панели). Тип: заявка на товар → `price` (товар в `product`), с текстом → `question`, только имя и телефон → `callback`.
+  Номер во «Входящих» показывается в «Заявках» панели. В каждой форме — скрытое поле-ловушка `website`: заполнено — заявка
+  отбрасывается. Ключ — только в `.env` сервера; проверка связи: `docker compose exec tek-api /app/tek-api portal-test`.
 * Каталог из 1С: выгрузка в Excel → «Импорт» в панели или
   `docker compose -f docker-compose.prod.yml cp catalog.xlsx tek-api:/tmp/` и
   `docker compose -f docker-compose.prod.yml exec tek-api /app/tek-api import /tmp/catalog.xlsx --dry-run` (формат — `docs/IMPORT.md`).

@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { create } from "zustand";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
+import { Honeypot, honeypotValue } from "@/components/ui/Honeypot";
 import { asset } from "@/lib/asset";
 import { cn } from "@/lib/cn";
 import { qty as fmtQty } from "@/lib/format";
@@ -71,8 +72,10 @@ function RequestForm({ item }: { item: ProductRequestItem }) {
     if (!isValidPhone(phone)) next.phone = PHONE_ERROR;
     setErrors(next);
     if (next.name || next.phone) return;
+    const website = honeypotValue(e.currentTarget as HTMLFormElement);
     setBusy(true);
-    const r = await sendLead({ kind: "product", name: name.trim(), phone: phone.trim(), note: note.trim(), page: asset(`/product/${item.slug}`) });
+    // service — название товара: в портал ТЭК уходит как запрос цены с товаром в поле `product`
+    const r = await sendLead({ kind: "product", name: name.trim(), phone: phone.trim(), note: note.trim(), service: item.name, page: asset(`/product/${item.slug}`), website });
     setBusy(false);
     if (!r.ok) {
       toast.error(r.message);
@@ -91,6 +94,7 @@ function RequestForm({ item }: { item: ProductRequestItem }) {
 
   return (
     <form onSubmit={submit} noValidate aria-label="Заявка на товар">
+      <Honeypot />
       <p className="text-[14px] leading-[20px] text-g333">Менеджер свяжется с вами, уточнит наличие, цену и сроки доставки.</p>
       <div className="mt-[18px] flex flex-col gap-[13px]">
         <div>

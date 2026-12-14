@@ -14,7 +14,7 @@ use crate::{
     models::ProductRow,
     services::{
         catalog::{products_by_ids, to_card},
-        mail, outbox,
+        mail, outbox, portal,
         pricing::PriceCtx,
     },
     state::AppState,
@@ -231,6 +231,9 @@ struct NewLead {
     note: Option<String>,
     service: Option<String>,
     page: Option<String>,
+    /// поле-ловушка: скрыто от людей, роботы его заполняют — такая заявка молча отбрасывается
+    #[serde(default)]
+    website: Option<String>,
 }
 
 fn clip(s: &str, max: usize) -> String {
@@ -238,6 +241,10 @@ fn clip(s: &str, max: usize) -> String {
 }
 
 async fn post_lead(State(state): State<AppState>, OptionalUser(user): OptionalUser, Json(b): Json<NewLead>) -> AppResult<Response> {
+    if b.website.as_deref().is_some_and(|w| !w.trim().is_empty()) {
+        tracing::info!("lead dropped: honeypot field filled");
+        return Ok((StatusCode::CREATED, Json(json!({ "id": 0, "created_at": chrono::Utc::now() }))).into_response());
+    }
     let name = clip(&b.name, 120);
     let phone = clip(&b.phone, 40);
     if name.is_empty() {
@@ -280,9 +287,15 @@ async fn post_lead(State(state): State<AppState>, OptionalUser(user): OptionalUs
         "assignee": user.as_ref().and_then(|u| u.manager_id).map(|m| m.to_string()).unwrap_or_else(|| "lead_manager".into()),
     });
     outbox::enqueue(&mut tx, "crm", "lead.created", payload).await?;
+    let lead = mail::LeadMail { id, kind: &kind, name: &name, phone: &phone, email: email.as_deref(), note: &note, service: service.as_deref(), page: page.as_deref() };
+    // во «Входящие» портала ТЭК: не ответил за 10 с — заявка уже сохранена, outbox повторит отправку
+    let company: Option<String> = match user.as_ref().and_then(|u| u.company_id) {
+        Some(c) => sqlx::query_scalar("SELECT name FROM companies WHERE id = $1").bind(c).fetch_optional(&mut *tx).await?,
+        None => None,
+    };
+    outbox::enqueue(&mut tx, "portal", "lead.created", json!({ "lead_id": id, "body": portal::lead_body(&lead, company.as_deref()) })).await?;
     // письмо менеджеру: закреплённому за клиентом → MANAGER_NOTIFY_EMAIL → лид-менеджеру
     if let Some(to) = mail::manager_recipient(&mut tx, &state.cfg, user.as_ref().and_then(|u| u.manager_id)).await? {
-        let lead = mail::LeadMail { id, kind: &kind, name: &name, phone: &phone, email: email.as_deref(), note: &note, service: service.as_deref(), page: page.as_deref() };
         mail::enqueue(&mut tx, "email.lead_new", mail::lead_manager(&state.cfg, to, &lead), None).await?;
     }
     tx.commit().await?;

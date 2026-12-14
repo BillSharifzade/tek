@@ -87,6 +87,7 @@ export function LeadsView() {
           </span>
           {l.note ? <span className="mt-[2px] line-clamp-3 block whitespace-pre-line text-[14px] leading-[19px]" title={l.note}>{l.note}</span> : null}
           {l.page ? <span className="mt-[2px] block truncate text-[12px] leading-[16px] text-muted">{l.page}</span> : null}
+          {l.portal_id ? <span className="mt-[2px] block text-[12px] leading-[16px] text-muted tnum">В портале № {l.portal_id}</span> : null}
         </span>
       ),
     },
