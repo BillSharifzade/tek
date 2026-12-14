@@ -13,11 +13,21 @@
 }
 
 tec.tj {
-	encode zstd gzip
+	# CRM (отдельный проект, контейнер на 127.0.0.1:18290) сжимает ответы сам и держит поток событий (SSE) —
+	# его ответы Caddy не перекодирует
+	@not_crm not path /crm /crm/*
+	encode @not_crm zstd gzip
 
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		-Server
+	}
+
+	@crm path /crm /crm/*
+	handle @crm {
+		reverse_proxy 127.0.0.1:18290 {
+			header_up X-Real-Ip {client_ip}
+		}
 	}
 
 	handle /api/* {
