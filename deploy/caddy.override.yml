@@ -1,0 +1,21 @@
+# Caddy с HTTPS для собственного сервера (tec.tj): слушает 80/443 хоста и проксирует на 127.0.0.1-порты tek-api / tek-web.
+# Подключение: COMPOSE_FILE=docker-compose.prod.yml:deploy/caddy.override.yml в .env.
+# Папка deploy/ смонтирована целиком (не один файл): после `git pull` Caddy видит новый Caddyfile, применить —
+#   docker compose exec tek-caddy caddy reload --config /etc/caddy-tek/Caddyfile.tec.tj --adapter caddyfile
+# Сертификаты Let's Encrypt — в томе tek-caddy-data (переживают пересоздание контейнера).
+services:
+  tek-caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    network_mode: host
+    command: ["caddy", "run", "--config", "/etc/caddy-tek/Caddyfile.tec.tj", "--adapter", "caddyfile"]
+    volumes:
+      - ./deploy:/etc/caddy-tek:ro
+      - tek-caddy-data:/data
+      - tek-caddy-config:/config
+    depends_on:
+      - tek-web
+
+volumes:
+  tek-caddy-data:
+  tek-caddy-config:
